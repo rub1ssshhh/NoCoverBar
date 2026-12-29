@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NoCoverBar</string>
+    <string name="header_title_format">NoCoverBar v%1$s</string>
+    <string name="settings_button">Settings</string>
+    <string name="scope_hint">Module applies only to apps checked in LSPosed / Vector Scope. Set modes and exceptions below.</string>
+    <string name="module_not_active_banner">Module is not active in LSPosed / Vector (or restart settings / device after enabling). Showing read-only list.</string>
+    <string name="search_hint">Search by app name or package…</string>
+    <string name="clear_search">Clear</string>
+    <string name="show_system_apps">Show system apps</string>
+    <string name="empty_app_list">No matching apps found</string>
+    <string name="status_black_bar">Black bar</string>
+    <string name="status_paused">Paused</string>
+    <string name="status_dialogs_on">Menus: Full screen</string>
+    <string name="status_fullscreen_off">Fullscreen: Unprotected</string>
+    <string name="app_mode_section_title">Mode</string>
+    <string name="mode_remove_bar_title">Remove bar (default)</string>
+    <string name="mode_remove_bar_desc">Expands the app across the full cover screen, including the area around the cameras.</string>
+    <string name="mode_black_bar_title">Black bar (camera protection)</string>
+    <string name="mode_black_bar_desc">Constrains the screen along the camera line and fills the cutout area with pure black (AMOLED). For games and apps where buttons slide under the lenses.</string>
+    <string name="mode_paused_title">Paused</string>
+    <string name="mode_paused_desc">The module leaves this app untouched.</string>
+    <string name="remove_bar_options_title">“Remove bar” mode options</string>
+    <string name="pref_dialogs_title">Expand popups and menus</string>
+    <string name="pref_dialogs_desc">Removes the bottom gap under dropdown menus and popups (the lowest item may reach the cameras).</string>
+    <string name="pref_preserve_fullscreen_title">Keep buttons clear in videos, games, and PDFs</string>
+    <string name="pref_preserve_fullscreen_desc">When an app hides the system bar for fullscreen mode (like mpv, VLC, or PDF view in WPS), keeps camera clearance so controls do not slide under the lenses. Turn off if an extra bar remains in a player or game.</string>
+    <string name="force_stop_notice">After changing settings, Force Stop the app and reopen it.</string>
+    <string name="action_reset_defaults">Reset</string>
+    <string name="action_done">Done</string>
+    <string name="global_settings_title">Settings</string>
+    <string name="pref_debug_logs_title">Debug logs in Xposed</string>
+    <string name="pref_debug_logs_desc">Writes diagnostic details (mode, layout, and adjusted insets) to the LSPosed / Xposed log.</string>
+    <string name="help_title">Help</string>
+    <string name="help_body">1. Add target apps to the module Scope in LSPosed / Vector.\n2. Works only on the built-in cover screen (Display.TYPE_INTERNAL), leaving the main screen, DeX, HDMI, and virtual displays untouched.\n3. After changing settings, Force Stop the target app and reopen it.\n4. Do not add banking apps with anti-tamper protection or apps with fixed bottom buttons to Scope (unless using “Black bar” mode).</string>
+    <string name="read_only_notice">Read-only mode: activate the module in LSPosed / Vector to save changes.</string>
+    <string name="pref_language_title">Language</string>
+    <string name="lang_system">System default</string>
+    <string name="force_stop_dialog_title">Force stop app?</string>
+    <string name="force_stop_dialog_message">Force stop %1$s now so the new settings take effect immediately?</string>
+    <string name="action_later">Later</string>
+    <string name="action_yes">Yes</string>
+    <string name="force_stop_success">Stopped %1$s</string>
+    <string name="force_stop_fallback_toast">Root not granted — tap Force Stop manually</string>
+</resources>

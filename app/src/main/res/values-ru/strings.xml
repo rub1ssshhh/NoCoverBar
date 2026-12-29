@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NoCoverBar</string>
+    <string name="header_title_format">NoCoverBar v%1$s</string>
+    <string name="settings_button">Настройки</string>
+    <string name="scope_hint">Модуль работает только в приложениях из Scope (LSPosed / Vector). Здесь задаются режимы и исключения.</string>
+    <string name="module_not_active_banner">Модуль не активен в LSPosed / Vector — включите его и перезапустите настройки или устройство. Список открыт только для чтения.</string>
+    <string name="search_hint">Поиск по названию или пакету…</string>
+    <string name="clear_search">Очистить</string>
+    <string name="show_system_apps">Показать системные</string>
+    <string name="empty_app_list">Подходящие приложения не найдены</string>
+    <string name="status_black_bar">Чёрная полоса</string>
+    <string name="status_paused">Пауза</string>
+    <string name="status_dialogs_on">Меню: на весь экран</string>
+    <string name="status_fullscreen_off">Полный экран: без защиты</string>
+    <string name="app_mode_section_title">Режим работы</string>
+    <string name="mode_remove_bar_title">Убрать полосу (по умолчанию)</string>
+    <string name="mode_remove_bar_desc">Растягивает приложение на весь внешний экран, включая область вокруг камер.</string>
+    <string name="mode_black_bar_title">Чёрная полоса (защита от камер)</string>
+    <string name="mode_black_bar_desc">Ограничивает экран по линии камер и заливает вырез чёрным (AMOLED). Для игр и приложений, где кнопки уезжают под объективы.</string>
+    <string name="mode_paused_title">Пауза</string>
+    <string name="mode_paused_desc">Модуль ничего не делает с этим приложением.</string>
+    <string name="remove_bar_options_title">Настройки режима «Убрать полосу»</string>
+    <string name="pref_dialogs_title">Растягивать всплывающие меню и окна</string>
+    <string name="pref_dialogs_desc">Убирает нижнюю щель под выпадающими меню и диалогами (нижний пункт может попасть под камеры).</string>
+    <string name="pref_preserve_fullscreen_title">Не опускать кнопки в видео, играх и PDF</string>
+    <string name="pref_preserve_fullscreen_desc">Если приложение само прячет системную полосу для полноэкранного режима (как mpv, VLC или PDF в WPS), модуль оставляет отступ камер, чтобы интерфейс не ушёл под линзы. Выключите, если в плеере или игре остаётся лишняя полоса.</string>
+    <string name="force_stop_notice">После изменения принудительно остановите приложение (Остановить / Force Stop) и откройте заново.</string>
+    <string name="action_reset_defaults">Сбросить</string>
+    <string name="action_done">Готово</string>
+    <string name="global_settings_title">Настройки</string>
+    <string name="pref_debug_logs_title">Отладочные логи в Xposed</string>
+    <string name="pref_debug_logs_desc">Записывает диагностику (режим, геометрию и изменение отступов) в лог LSPosed / Xposed.</string>
+    <string name="help_title">Справка</string>
+    <string name="help_body">1. Выберите целевые приложения в Scope модуля в LSPosed / Vector.\n2. Работает только на встроенном внешнем экране (Display.TYPE_INTERNAL), не затрагивая основной экран, DeX, HDMI и виртуальные дисплеи.\n3. После смены настроек нужен Force Stop целевого приложения.\n4. Не добавляйте в Scope банковские приложения с антитампером и приложения с фиксированными нижними кнопками (если не используете режим «Чёрная полоса»).</string>
+    <string name="read_only_notice">Режим только для чтения: активируйте модуль в LSPosed / Vector, чтобы сохранять изменения.</string>
+    <string name="pref_language_title">Язык интерфейса</string>
+    <string name="lang_system">Как в системе</string>
+    <string name="force_stop_dialog_title">Остановить приложение?</string>
+    <string name="force_stop_dialog_message">Принудительно остановить %1$s сейчас, чтобы новые настройки сразу вступили в силу?</string>
+    <string name="action_later">Позже</string>
+    <string name="action_yes">Да</string>
+    <string name="force_stop_success">Остановлено: %1$s</string>
+    <string name="force_stop_fallback_toast">Нет root-доступа — нажмите «Остановить» вручную</string>
+</resources>

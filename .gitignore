@@ -1,0 +1,42 @@
+# Gradle & build outputs
+.gradle/
+.kotlin/
+build/
+*/build/
+
+# Local SDK / IDE / agent configuration
+local.properties
+AGENTS.md
+.idea/
+*.iml
+.cxx/
+captures/
+
+# Keystores & signing secrets
+*.jks
+*.keystore
+keystore.properties
+
+# Android artifacts
+*.apk
+*.ap_
+*.aab
+
+# OS & logs
+.DS_Store
+Thumbs.db
+*.log
+
+# Archived APK builds & temporary files
+builds/
+.tmp_*
+
+# Local diagnostics, test reports & device screenshots
+docs/DIAGNOSTICS.md
+docs/AB_TEST_*.md
+docs/BLACKBAR_AUTOTEST.md
+docs/DEBUG_*.md
+docs/TEST_*.md
+docs/autotest_screens/
+/docs/*_phase*.png
+/docs/Screenshot_*.jpg

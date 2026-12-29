@@ -1,0 +1,1278 @@
+package io.github.rub1ssshhh.nocoverbar
+
+import android.app.Activity
+import android.app.Dialog
+import android.content.Context
+import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.Rect
+import android.view.Display
+import android.view.View
+import android.view.ViewGroup
+import android.view.Window
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.WindowManager
+import android.widget.PopupWindow
+import de.robv.android.xposed.IXposedHookLoadPackage
+import de.robv.android.xposed.XC_MethodHook
+import de.robv.android.xposed.XSharedPreferences
+import de.robv.android.xposed.XposedBridge
+import de.robv.android.xposed.XposedHelpers
+import de.robv.android.xposed.callbacks.XC_LoadPackage.LoadPackageParam
+import java.lang.ref.WeakReference
+import java.util.WeakHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * LSPosed/Xposed module entry point for NoCoverBar.
+ */
+class HookEntry : IXposedHookLoadPackage {
+
+    private data class SavedWindowState(
+        val layoutInDisplayCutoutMode: Int,
+        val hadNoLimitsFlag: Boolean,
+        val navigationBarColor: Int,
+        val isNavigationBarContrastEnforced: Boolean
+    )
+
+    private data class SavedDialogWindowState(
+        val layoutInDisplayCutoutMode: Int,
+        val hadNoLimitsFlag: Boolean,
+        val fitInsetsTypes: Int,
+        val navigationBarColor: Int,
+        val isNavigationBarContrastEnforced: Boolean
+    )
+
+    private data class InsetsLogKey(
+        val packageName: String,
+        val action: String,
+        val navBottom: Int,
+        val cutoutBottom: Int,
+        val tappableBottom: Int,
+        val isFullscreen: Boolean
+    )
+
+    private data class PopupLogKey(
+        val packageName: String,
+        val fromBottom: Int,
+        val toBottom: Int
+    )
+
+    override fun handleLoadPackage(lpparam: LoadPackageParam) {
+        val pkgName = lpparam.packageName
+        if (pkgName == "android" ||
+            lpparam.processName == "system_server" ||
+            pkgName == BuildConfig.APPLICATION_ID
+        ) {
+            return
+        }
+
+        // Ignore secondary WebView library loads inside another app's process
+        if (isWebViewPackage(pkgName) && lpparam.processName != pkgName) {
+            return
+        }
+
+        if (!hooksInstalled.compareAndSet(false, true)) {
+            return
+        }
+
+        targetPackageName = pkgName
+        val config = refreshConfig(pkgName)
+        debugLog(
+            "Loaded in $pkgName (process=${lpparam.processName}, " +
+                "mode=${config.mode}, dialogs=${config.allowDialogsInCutout}, " +
+                "preserveFullscreen=${config.preserveFullscreenCutout})"
+        )
+
+        installWindowPolicyHooks()
+        installDialogHooks()
+        installPopupWindowHooks()
+        installFullscreenTrackerHooks(lpparam.classLoader)
+        installAntiOverwriteHooks(lpparam.classLoader)
+        installWindowManagerHooks(lpparam.classLoader)
+        installInsetsHooks()
+    }
+
+    private fun installWindowPolicyHooks() {
+        val refreshAndApplyHook = object : XC_MethodHook() {
+            override fun afterHookedMethod(param: MethodHookParam) {
+                val activity = param.thisObject as? Activity ?: return
+                runCatching {
+                    refreshConfig(targetPackageName)
+                    applyWindowPolicy(activity)
+                }
+            }
+        }
+
+        val applyOnlyHook = object : XC_MethodHook() {
+            override fun afterHookedMethod(param: MethodHookParam) {
+                val activity = param.thisObject as? Activity ?: return
+                runCatching { applyWindowPolicy(activity) }
+            }
+        }
+
+        runCatching {
+            XposedBridge.hookAllMethods(Activity::class.java, "onCreate", refreshAndApplyHook)
+        }
+        runCatching {
+            XposedHelpers.findAndHookMethod(Activity::class.java, "onStart", applyOnlyHook)
+        }
+        runCatching {
+            XposedHelpers.findAndHookMethod(Activity::class.java, "onResume", refreshAndApplyHook)
+        }
+        runCatching {
+            XposedHelpers.findAndHookMethod(
+                Activity::class.java,
+                "onWindowFocusChanged",
+                Boolean::class.javaPrimitiveType,
+                applyOnlyHook
+            )
+        }
+        runCatching {
+            XposedHelpers.findAndHookMethod(
+                Activity::class.java,
+                "onConfigurationChanged",
+                Configuration::class.java,
+                applyOnlyHook
+            )
+        }
+    }
+
+    private fun installDialogHooks() {
+        runCatching {
+            XposedHelpers.findAndHookMethod(
+                Dialog::class.java,
+                "onStart",
+                object : XC_MethodHook() {
+                    override fun afterHookedMethod(param: MethodHookParam) {
+                        val dialog = param.thisObject as? Dialog ?: return
+                        runCatching {
+                            refreshConfig(targetPackageName)
+                            applyDialogPolicy(dialog)
+                        }
+                    }
+                }
+            )
+        }
+
+        runCatching {
+            XposedHelpers.findAndHookMethod(
+                Dialog::class.java,
+                "onWindowFocusChanged",
+                Boolean::class.javaPrimitiveType,
+                object : XC_MethodHook() {
+                    override fun afterHookedMethod(param: MethodHookParam) {
+                        val dialog = param.thisObject as? Dialog ?: return
+                        runCatching { applyDialogPolicy(dialog) }
+                    }
+                }
+            )
+        }
+    }
+
+    private fun installPopupWindowHooks() {
+        val enterExitPopupHook = object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) {
+                val depth = popupMeasureDepth.get() ?: 0
+                popupMeasureDepth.set(depth + 1)
+            }
+
+            override fun afterHookedMethod(param: MethodHookParam) {
+                val depth = popupMeasureDepth.get() ?: 0
+                if (depth <= 1) {
+                    popupMeasureDepth.remove()
+                } else {
+                    popupMeasureDepth.set(depth - 1)
+                }
+            }
+        }
+
+        val popupMethods = arrayOf(
+            "getMaxAvailableHeight",
+            "findDropDownPosition",
+            "showAsDropDown",
+            "showAtLocation",
+            "update"
+        )
+        for (methodName in popupMethods) {
+            runCatching {
+                XposedBridge.hookAllMethods(PopupWindow::class.java, methodName, enterExitPopupHook)
+            }
+        }
+
+        val expandDisplayFrameHook = object : XC_MethodHook() {
+            override fun afterHookedMethod(param: MethodHookParam) {
+                runCatching {
+                    if ((popupMeasureDepth.get() ?: 0) <= 0) return
+                    val config = currentConfig
+                    if (!config.isRemoveBarMode || !config.allowDialogsInCutout) return
+                    val view = param.thisObject as? View ?: return
+                    val outRect = param.args.firstOrNull() as? Rect ?: return
+                    expandRectForCoverPopup(view, outRect)
+                }
+            }
+        }
+
+        runCatching {
+            XposedHelpers.findAndHookMethod(
+                View::class.java,
+                "getWindowVisibleDisplayFrame",
+                Rect::class.java,
+                expandDisplayFrameHook
+            )
+        }
+        runCatching {
+            XposedHelpers.findAndHookMethod(
+                View::class.java,
+                "getWindowDisplayFrame",
+                Rect::class.java,
+                expandDisplayFrameHook
+            )
+        }
+    }
+
+    private fun installFullscreenTrackerHooks(classLoader: ClassLoader?) {
+        runCatching {
+            val insetsControllerClass = XposedHelpers.findClass(
+                "android.view.InsetsController",
+                classLoader
+            )
+            val navBarType = WindowInsets.Type.navigationBars()
+
+            XposedBridge.hookAllMethods(
+                insetsControllerClass,
+                "hide",
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        runCatching {
+                            val types = param.args.firstOrNull() as? Int ?: return
+                            if ((types and navBarType) != 0) {
+                                markControllerHidNavBar(param.thisObject)
+                            }
+                        }
+                    }
+                }
+            )
+
+            XposedBridge.hookAllMethods(
+                insetsControllerClass,
+                "setRequestedVisibleTypes",
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        runCatching {
+                            val args = param.args
+                            if (args.size < 2) return
+                            val first = args[0]
+                            val second = args[1]
+                            val hidesNavBar = when {
+                                first is Boolean && second is Int ->
+                                    !first && (second and navBarType) != 0
+                                first is Int && second is Int ->
+                                    (second and navBarType) != 0 && (first and navBarType) == 0
+                                else -> false
+                            }
+                            if (hidesNavBar) {
+                                markControllerHidNavBar(param.thisObject)
+                            }
+                        }
+                    }
+                }
+            )
+        }
+    }
+
+    private fun installAntiOverwriteHooks(classLoader: ClassLoader?) {
+        runCatching {
+            XposedHelpers.findAndHookMethod(
+                Window::class.java,
+                "setAttributes",
+                WindowManager.LayoutParams::class.java,
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        runCatching {
+                            val config = currentConfig
+                            if (config.isPaused) return
+                            val window = param.thisObject as? Window ?: return
+                            val attrs = param.args.firstOrNull() as? WindowManager.LayoutParams
+                                ?: return
+                            val display = resolveDisplay(window)
+                            if (!BlackBarHelper.isInternalCoverDisplay(display)) return
+
+                            if (config.isBlackBarMode) {
+                                if (!isBlackBarTargetWindow(window, attrs)) return
+                                val beforeMode = attrs.layoutInDisplayCutoutMode
+                                val beforeFlags = attrs.flags
+                                attrs.layoutInDisplayCutoutMode =
+                                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER
+                                attrs.flags = attrs.flags and
+                                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS.inv()
+                                if (beforeMode != attrs.layoutInDisplayCutoutMode ||
+                                    beforeFlags != attrs.flags
+                                ) {
+                                    BlackBarHelper.logPolicyChange(
+                                        source = "Window.setAttributes",
+                                        packageName = targetPackageName,
+                                        targetSdkVersion = resolveTargetSdk(window.context),
+                                        display = display,
+                                        beforeMode = beforeMode,
+                                        afterMode = attrs.layoutInDisplayCutoutMode,
+                                        beforeFlags = beforeFlags,
+                                        afterFlags = attrs.flags,
+                                        debugLogs = config.debugLogs
+                                    )
+                                }
+                                return
+                            }
+
+                            val isActivityWin = isActivityWindow(window, attrs)
+                            if (!isActivityWin && !config.allowDialogsInCutout) return
+
+                            attrs.layoutInDisplayCutoutMode =
+                                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                            if (!isActivityWin) {
+                                attrs.fitInsetsTypes =
+                                    attrs.fitInsetsTypes and COVER_FIT_INSETS_MASK.inv()
+                            }
+                        }
+                    }
+                }
+            )
+        }
+
+        runCatching {
+            XposedHelpers.findAndHookMethod(
+                Window::class.java,
+                "setFlags",
+                Int::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        runCatching {
+                            val config = currentConfig
+                            if (!config.isBlackBarMode) return
+                            val window = param.thisObject as? Window ?: return
+                            if (!isBlackBarTargetWindow(window)) return
+                            if (!BlackBarHelper.isInternalCoverDisplay(resolveDisplay(window))) {
+                                return
+                            }
+                            val flags = param.args.getOrNull(0) as? Int ?: return
+                            if ((flags and WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS) != 0) {
+                                param.args[0] =
+                                    flags and WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS.inv()
+                            }
+                        }
+                    }
+                }
+            )
+        }
+
+        runCatching {
+            val phoneWindowClass = XposedHelpers.findClass(
+                "com.android.internal.policy.PhoneWindow",
+                classLoader
+            )
+
+            XposedHelpers.findAndHookMethod(
+                phoneWindowClass,
+                "setNavigationBarColor",
+                Int::class.javaPrimitiveType,
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        runCatching {
+                            val config = currentConfig
+                            if (config.isPaused) return
+                            val window = param.thisObject as? Window ?: return
+                            if (!BlackBarHelper.isInternalCoverDisplay(resolveDisplay(window))) {
+                                return
+                            }
+                            if (config.isBlackBarMode) {
+                                if (!isBlackBarTargetWindow(window)) return
+                                if (param.args.isNotEmpty()) {
+                                    param.args[0] = Color.BLACK
+                                }
+                                return
+                            }
+
+                            if (!isActivityWindow(window) && !config.allowDialogsInCutout) return
+                            if (param.args.isNotEmpty()) {
+                                param.args[0] = Color.TRANSPARENT
+                            }
+                        }
+                    }
+                }
+            )
+        }
+    }
+
+    private fun installWindowManagerHooks(classLoader: ClassLoader?) {
+        runCatching {
+            val wmImplClass = XposedHelpers.findClass(
+                "android.view.WindowManagerImpl",
+                classLoader
+            )
+            val wmImplHook = object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    runCatching {
+                        val config = currentConfig
+                        if (config.isPaused) return
+                        val view = param.args.getOrNull(0) as? View ?: return
+                        val params = param.args.getOrNull(1) as? WindowManager.LayoutParams
+                            ?: return
+                        val display = resolveWindowManagerDisplay(param.thisObject, view)
+                        if (!BlackBarHelper.isInternalCoverDisplay(display)) return
+
+                        if (config.isBlackBarMode) {
+                            enforceBlackBarLayoutParams(
+                                source = "WindowManagerImpl",
+                                view = view,
+                                attrs = params,
+                                display = display,
+                                config = config
+                            )
+                            return
+                        }
+
+                        if (!config.allowDialogsInCutout) return
+                        if (!isSupportedDialogOrPopupType(params.type)) return
+
+                        params.layoutInDisplayCutoutMode =
+                            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                        params.fitInsetsTypes =
+                            params.fitInsetsTypes and COVER_FIT_INSETS_MASK.inv()
+                    }
+                }
+            }
+
+            XposedHelpers.findAndHookMethod(
+                wmImplClass,
+                "addView",
+                View::class.java,
+                ViewGroup.LayoutParams::class.java,
+                wmImplHook
+            )
+            XposedHelpers.findAndHookMethod(
+                wmImplClass,
+                "updateViewLayout",
+                View::class.java,
+                ViewGroup.LayoutParams::class.java,
+                wmImplHook
+            )
+        }
+
+        runCatching {
+            val wmGlobalClass = XposedHelpers.findClass(
+                "android.view.WindowManagerGlobal",
+                classLoader
+            )
+            val addViewHook = object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    runCatching {
+                        val config = currentConfig
+                        if (!config.isBlackBarMode) return
+                        val view = param.args.getOrNull(0) as? View ?: return
+                        val params = param.args.getOrNull(1) as? WindowManager.LayoutParams
+                            ?: return
+                        val display = (param.args.getOrNull(2) as? Display)
+                            ?: resolveViewDisplay(view)
+                        enforceBlackBarLayoutParams(
+                            source = "WindowManagerGlobal.addView",
+                            view = view,
+                            attrs = params,
+                            display = display,
+                            config = config
+                        )
+                    }
+                }
+            }
+            val updateLayoutHook = object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    runCatching {
+                        val config = currentConfig
+                        if (!config.isBlackBarMode) return
+                        val view = param.args.getOrNull(0) as? View ?: return
+                        val params = param.args.getOrNull(1) as? WindowManager.LayoutParams
+                            ?: return
+                        val display = resolveViewDisplay(view)
+                        enforceBlackBarLayoutParams(
+                            source = "WindowManagerGlobal.updateViewLayout",
+                            view = view,
+                            attrs = params,
+                            display = display,
+                            config = config
+                        )
+                    }
+                }
+            }
+
+            XposedBridge.hookAllMethods(wmGlobalClass, "addView", addViewHook)
+            XposedBridge.hookAllMethods(wmGlobalClass, "updateViewLayout", updateLayoutHook)
+        }
+
+        runCatching {
+            val viewRootImplClass = XposedHelpers.findClass(
+                "android.view.ViewRootImpl",
+                classLoader
+            )
+            XposedBridge.hookAllMethods(
+                viewRootImplClass,
+                "setView",
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        runCatching {
+                            val config = currentConfig
+                            if (!config.isBlackBarMode) return
+                            val view = param.args.getOrNull(0) as? View ?: return
+                            val attrs = param.args.getOrNull(1) as? WindowManager.LayoutParams
+                                ?: return
+                            val display = resolveViewRootDisplay(param.thisObject, view)
+                            enforceBlackBarLayoutParams(
+                                source = "ViewRootImpl.setView",
+                                view = view,
+                                attrs = attrs,
+                                display = display,
+                                config = config
+                            )
+                        }
+                    }
+                }
+            )
+        }
+    }
+
+    private fun installInsetsHooks() {
+        runCatching {
+            XposedHelpers.findAndHookMethod(
+                View::class.java,
+                "dispatchApplyWindowInsets",
+                WindowInsets::class.java,
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        runCatching {
+                            val view = param.thisObject as? View ?: return
+                            if (view.parent is View) return
+                            val config = currentConfig
+                            val insets = param.args.firstOrNull() as? WindowInsets ?: return
+
+                            if (config.isPaused) {
+                                if (BlackBarHelper.isRegisteredDecorView(view)) {
+                                    BlackBarHelper.restoreForDecorView(view)
+                                    restoreWindowByDecorView(view)
+                                }
+                                return
+                            }
+
+                            if (config.isBlackBarMode) {
+                                if (isBlackBarDecorView(view)) {
+                                    val adjusted = BlackBarHelper.onDecorDispatchApplyInsets(
+                                        decorView = view,
+                                        rawInsets = insets,
+                                        debugLogs = config.debugLogs,
+                                        onLeftCoverDisplay = { restoreWindowByDecorView(view) }
+                                    )
+                                    if (adjusted !== insets) {
+                                        param.args[0] = adjusted
+                                    }
+                                }
+                                return
+                            }
+
+                            val sanitized = sanitizeIfCoverView(
+                                view = view,
+                                insets = insets,
+                                source = "dispatchApplyWindowInsets"
+                            )
+                            if (sanitized !== insets) {
+                                param.args[0] = sanitized
+                            }
+                        }
+                    }
+
+                    override fun afterHookedMethod(param: MethodHookParam) {
+                        runCatching {
+                            val view = param.thisObject as? View ?: return
+                            val config = currentConfig
+                            if (config.isBlackBarMode) {
+                                BlackBarHelper.enforcePaddingAfterDispatch(
+                                    view = view,
+                                    onLeftCoverDisplay = { decor -> restoreWindowByDecorView(decor) }
+                                )
+                            }
+                        }
+                    }
+                }
+            )
+        }
+
+        runCatching {
+            XposedHelpers.findAndHookMethod(
+                View::class.java,
+                "getRootWindowInsets",
+                object : XC_MethodHook() {
+                    override fun afterHookedMethod(param: MethodHookParam) {
+                        runCatching {
+                            val view = param.thisObject as? View ?: return
+                            val config = currentConfig
+                            if (config.isPaused) return
+                            val result = param.result as? WindowInsets ?: return
+
+                            if (config.isBlackBarMode) {
+                                val adjusted = BlackBarHelper.maybeAdjustRootWindowInsets(
+                                    view = view,
+                                    insets = result,
+                                    onLeftCoverDisplay = { decor -> restoreWindowByDecorView(decor) }
+                                )
+                                if (adjusted !== result) {
+                                    param.result = adjusted
+                                }
+                                return
+                            }
+
+                            val sanitized = sanitizeIfCoverView(
+                                view = view,
+                                insets = result,
+                                source = "getRootWindowInsets"
+                            )
+                            if (sanitized !== result) {
+                                param.result = sanitized
+                            }
+                        }
+                    }
+                }
+            )
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun applyWindowPolicy(activity: Activity) {
+        val window = activity.window ?: return
+        val config = currentConfig
+        val display = resolveActivityDisplay(activity)
+        val displayId = display?.displayId ?: Display.DEFAULT_DISPLAY
+
+        if (config.isPaused || !BlackBarHelper.isInternalCoverDisplay(display)) {
+            restoreWindowState(activity, window, displayId)
+            return
+        }
+
+        val decorView = window.peekDecorView()
+        if (decorView != null) {
+            synchronized(decorToWindow) {
+                decorToWindow[decorView] = WeakReference(window)
+            }
+        }
+
+        if (config.isBlackBarMode) {
+            applyBlackBarWindowPolicy(activity, window, display!!, config)
+            return
+        }
+
+        // Switching from Black Bar mode back to Remove Bar mode on cover screen
+        BlackBarHelper.restoreForDecorView(decorView)
+        restoreNoLimitsFlag(window)
+
+        val shouldLog = synchronized(savedWindowStates) {
+            saveInitialWindowStateLocked(window)
+            if (decorView != null) {
+                val prevDisplay = lastLoggedWindowDisplay[window]
+                lastLoggedWindowDisplay[window] = displayId
+                prevDisplay != displayId
+            } else {
+                false
+            }
+        }
+
+        val attrs = window.attributes
+        if (attrs.layoutInDisplayCutoutMode !=
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        ) {
+            attrs.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            window.attributes = attrs
+        }
+
+        if (window.navigationBarColor != Color.TRANSPARENT) {
+            window.navigationBarColor = Color.TRANSPARENT
+        }
+        if (window.isNavigationBarContrastEnforced) {
+            window.isNavigationBarContrastEnforced = false
+        }
+        decorView?.requestApplyInsets()
+
+        if (shouldLog) {
+            debugLog(
+                "WindowPolicy applied: pkg=${activity.packageName}, " +
+                    "activity=${activity.javaClass.simpleName}, displayId=$displayId"
+            )
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun applyBlackBarWindowPolicy(
+        activity: Activity,
+        window: Window,
+        display: Display,
+        config: AppConfig
+    ) {
+        val decorView = window.peekDecorView()
+        synchronized(savedWindowStates) {
+            saveInitialWindowStateLocked(window)
+            if (decorView != null) {
+                lastLoggedWindowDisplay[window] = display.displayId
+            }
+        }
+
+        val attrs = window.attributes
+        val beforeMode = attrs.layoutInDisplayCutoutMode
+        val beforeFlags = attrs.flags
+        val targetFlags = beforeFlags and WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS.inv()
+
+        if (beforeMode != WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER ||
+            beforeFlags != targetFlags
+        ) {
+            attrs.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER
+            attrs.flags = targetFlags
+            window.attributes = attrs
+        }
+
+        BlackBarHelper.logPolicyChange(
+            source = "ActivityPolicy",
+            packageName = activity.packageName ?: targetPackageName,
+            targetSdkVersion = resolveTargetSdk(activity),
+            display = display,
+            beforeMode = beforeMode,
+            afterMode = attrs.layoutInDisplayCutoutMode,
+            beforeFlags = beforeFlags,
+            afterFlags = attrs.flags,
+            debugLogs = config.debugLogs
+        )
+
+        if (window.navigationBarColor != Color.BLACK) {
+            window.navigationBarColor = Color.BLACK
+        }
+        if (window.isNavigationBarContrastEnforced) {
+            window.isNavigationBarContrastEnforced = false
+        }
+
+        BlackBarHelper.attachAndApply(
+            activity = activity,
+            decorView = decorView,
+            display = display,
+            debugLogs = config.debugLogs
+        )
+        decorView?.requestApplyInsets()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun saveInitialWindowStateLocked(window: Window) {
+        if (!savedWindowStates.containsKey(window)) {
+            val attrs = window.attributes
+            savedWindowStates[window] = SavedWindowState(
+                layoutInDisplayCutoutMode = attrs.layoutInDisplayCutoutMode,
+                hadNoLimitsFlag = (attrs.flags and WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS) != 0,
+                navigationBarColor = window.navigationBarColor,
+                isNavigationBarContrastEnforced = window.isNavigationBarContrastEnforced
+            )
+        }
+    }
+
+    private fun restoreNoLimitsFlag(window: Window) {
+        val saved = synchronized(savedWindowStates) { savedWindowStates[window] } ?: return
+        val attrs = window.attributes
+        val restoredFlags = if (saved.hadNoLimitsFlag) {
+            attrs.flags or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+        } else {
+            attrs.flags and WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS.inv()
+        }
+        if (attrs.flags != restoredFlags) {
+            attrs.flags = restoredFlags
+            window.attributes = attrs
+        }
+    }
+
+    private fun restoreWindowByDecorView(decorView: View) {
+        val window = synchronized(decorToWindow) { decorToWindow[decorView]?.get() } ?: return
+        restoreWindowOnly(window, decorView)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun restoreWindowOnly(window: Window, decorView: View?) {
+        val saved = synchronized(savedWindowStates) {
+            lastLoggedWindowDisplay.remove(window)
+            savedWindowStates.remove(window)
+        } ?: return
+
+        val attrs = window.attributes
+        val restoredFlags = if (saved.hadNoLimitsFlag) {
+            attrs.flags or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+        } else {
+            attrs.flags and WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS.inv()
+        }
+        if (attrs.layoutInDisplayCutoutMode != saved.layoutInDisplayCutoutMode ||
+            attrs.flags != restoredFlags
+        ) {
+            attrs.layoutInDisplayCutoutMode = saved.layoutInDisplayCutoutMode
+            attrs.flags = restoredFlags
+            window.attributes = attrs
+        }
+        window.navigationBarColor = saved.navigationBarColor
+        window.isNavigationBarContrastEnforced = saved.isNavigationBarContrastEnforced
+        decorView?.requestApplyInsets()
+    }
+
+    private fun restoreWindowState(activity: Activity, window: Window, displayId: Int) {
+        val decorView = window.peekDecorView()
+        BlackBarHelper.restoreForDecorView(decorView)
+        val hadSaved = synchronized(savedWindowStates) { savedWindowStates.containsKey(window) }
+        if (!hadSaved) return
+        restoreWindowOnly(window, decorView)
+        debugLog(
+            "WindowPolicy restored: pkg=${activity.packageName}, " +
+                "activity=${activity.javaClass.simpleName}, displayId=$displayId"
+        )
+    }
+
+    @Suppress("DEPRECATION")
+    private fun applyDialogPolicy(dialog: Dialog) {
+        val window = dialog.window ?: return
+        val config = currentConfig
+        val display = resolveDialogDisplay(dialog, window)
+
+        if (config.isPaused || !BlackBarHelper.isInternalCoverDisplay(display)) {
+            restoreDialogWindowState(window)
+            return
+        }
+
+        if (config.isBlackBarMode) {
+            restoreDialogWindowState(window)
+            val attrs = window.attributes
+            synchronized(savedDialogWindowStates) {
+                if (!savedDialogWindowStates.containsKey(window)) {
+                    savedDialogWindowStates[window] = SavedDialogWindowState(
+                        layoutInDisplayCutoutMode = attrs.layoutInDisplayCutoutMode,
+                        hadNoLimitsFlag =
+                            (attrs.flags and WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS) != 0,
+                        fitInsetsTypes = attrs.fitInsetsTypes,
+                        navigationBarColor = window.navigationBarColor,
+                        isNavigationBarContrastEnforced = window.isNavigationBarContrastEnforced
+                    )
+                }
+            }
+            val clearedFlags = attrs.flags and WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS.inv()
+            if (attrs.layoutInDisplayCutoutMode !=
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER ||
+                attrs.flags != clearedFlags
+            ) {
+                attrs.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER
+                attrs.flags = clearedFlags
+                window.attributes = attrs
+            }
+            window.peekDecorView()?.requestApplyInsets()
+            return
+        }
+
+        if (!config.allowDialogsInCutout) {
+            restoreDialogWindowState(window)
+            return
+        }
+
+        val attrs = window.attributes
+        synchronized(savedDialogWindowStates) {
+            if (!savedDialogWindowStates.containsKey(window)) {
+                savedDialogWindowStates[window] = SavedDialogWindowState(
+                    layoutInDisplayCutoutMode = attrs.layoutInDisplayCutoutMode,
+                    hadNoLimitsFlag =
+                        (attrs.flags and WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS) != 0,
+                    fitInsetsTypes = attrs.fitInsetsTypes,
+                    navigationBarColor = window.navigationBarColor,
+                    isNavigationBarContrastEnforced = window.isNavigationBarContrastEnforced
+                )
+            }
+        }
+
+        val updatedFitTypes = attrs.fitInsetsTypes and COVER_FIT_INSETS_MASK.inv()
+        if (attrs.layoutInDisplayCutoutMode !=
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS ||
+            attrs.fitInsetsTypes != updatedFitTypes
+        ) {
+            attrs.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            attrs.fitInsetsTypes = updatedFitTypes
+            window.attributes = attrs
+        }
+
+        if (window.navigationBarColor != Color.TRANSPARENT) {
+            window.navigationBarColor = Color.TRANSPARENT
+        }
+        if (window.isNavigationBarContrastEnforced) {
+            window.isNavigationBarContrastEnforced = false
+        }
+        window.peekDecorView()?.requestApplyInsets()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun restoreDialogWindowState(window: Window) {
+        val saved = synchronized(savedDialogWindowStates) {
+            savedDialogWindowStates.remove(window)
+        } ?: return
+
+        val attrs = window.attributes
+        val restoredFlags = if (saved.hadNoLimitsFlag) {
+            attrs.flags or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+        } else {
+            attrs.flags and WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS.inv()
+        }
+        if (attrs.layoutInDisplayCutoutMode != saved.layoutInDisplayCutoutMode ||
+            attrs.flags != restoredFlags ||
+            attrs.fitInsetsTypes != saved.fitInsetsTypes
+        ) {
+            attrs.layoutInDisplayCutoutMode = saved.layoutInDisplayCutoutMode
+            attrs.flags = restoredFlags
+            attrs.fitInsetsTypes = saved.fitInsetsTypes
+            window.attributes = attrs
+        }
+        window.navigationBarColor = saved.navigationBarColor
+        window.isNavigationBarContrastEnforced = saved.isNavigationBarContrastEnforced
+        window.peekDecorView()?.requestApplyInsets()
+    }
+
+    private fun enforceBlackBarLayoutParams(
+        source: String,
+        view: View?,
+        attrs: WindowManager.LayoutParams,
+        display: Display?,
+        config: AppConfig
+    ) {
+        if (!isBlackBarTargetType(attrs.type)) return
+        if (!BlackBarHelper.isInternalCoverDisplay(display)) return
+
+        val beforeMode = attrs.layoutInDisplayCutoutMode
+        val beforeFlags = attrs.flags
+        attrs.layoutInDisplayCutoutMode =
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER
+        attrs.flags = attrs.flags and WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS.inv()
+
+        if (beforeMode != attrs.layoutInDisplayCutoutMode || beforeFlags != attrs.flags) {
+            val pkg = view?.context?.packageName ?: targetPackageName
+            BlackBarHelper.logPolicyChange(
+                source = source,
+                packageName = pkg,
+                targetSdkVersion = resolveTargetSdk(view?.context),
+                display = display,
+                beforeMode = beforeMode,
+                afterMode = attrs.layoutInDisplayCutoutMode,
+                beforeFlags = beforeFlags,
+                afterFlags = attrs.flags,
+                debugLogs = config.debugLogs
+            )
+        }
+    }
+
+    private fun expandRectForCoverPopup(view: View, outRect: Rect) {
+        val display = resolveViewDisplay(view)
+        if (!BlackBarHelper.isInternalCoverDisplay(display)) return
+
+        val rootView = view.rootView
+        val rootHeight = rootView.height
+        if (rootHeight <= outRect.bottom) return
+
+        val rootInsets = runCatching { rootView.rootWindowInsets }.getOrNull()
+        val imeBottom = rootInsets?.getInsets(WindowInsets.Type.ime())?.bottom ?: 0
+        if (imeBottom > 0) return
+
+        val prevBottom = outRect.bottom
+        outRect.bottom = rootHeight
+        logPopupExpandedIfChanged(targetPackageName, prevBottom, rootHeight)
+    }
+
+    private fun markControllerHidNavBar(controller: Any?) {
+        if (controller == null) return
+        synchronized(navBarHiddenControllers) {
+            navBarHiddenControllers[controller] = true
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun hasWindowHiddenNavBar(view: View): Boolean {
+        val root = view.rootView
+        val controller = runCatching {
+            root.windowInsetsController ?: view.windowInsetsController
+        }.getOrNull()
+        if (controller != null) {
+            val hidNav = synchronized(navBarHiddenControllers) {
+                navBarHiddenControllers[controller] == true
+            }
+            if (hidNav) return true
+        }
+
+        val sysUiVis = root.windowSystemUiVisibility
+        val legacyHideNavMask = View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+            View.SYSTEM_UI_FLAG_IMMERSIVE or
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        return (sysUiVis and legacyHideNavMask) != 0
+    }
+
+    @Suppress("DEPRECATION")
+    private fun isActiveFullscreenWindow(view: View, visibleNavBottom: Int): Boolean {
+        if (!hasWindowHiddenNavBar(view)) return false
+        if (visibleNavBottom == 0) return true
+
+        val root = view.rootView
+        val behavior = runCatching {
+            root.windowInsetsController?.systemBarsBehavior
+                ?: view.windowInsetsController?.systemBarsBehavior
+        }.getOrNull()
+        if (behavior == WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE) {
+            return true
+        }
+
+        val sysUiVis = root.windowSystemUiVisibility
+        val legacyImmersiveMask = View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+            View.SYSTEM_UI_FLAG_IMMERSIVE or
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        return (sysUiVis and legacyImmersiveMask) != 0
+    }
+
+    private fun isWebViewPackage(packageName: String): Boolean {
+        return packageName == "com.google.android.webview" ||
+            packageName == "com.android.webview" ||
+            packageName.startsWith("com.google.android.webview.")
+    }
+
+    private fun isActivityWindow(
+        window: Window,
+        attrs: WindowManager.LayoutParams? = null
+    ): Boolean {
+        val callback = window.callback
+        if (callback is Dialog) return false
+        if (callback is Activity) return true
+        val effectiveType = attrs?.type ?: window.attributes.type
+        if (effectiveType == WindowManager.LayoutParams.TYPE_BASE_APPLICATION) return true
+        if (effectiveType != WindowManager.LayoutParams.TYPE_APPLICATION) return false
+        return window.context is Activity
+    }
+
+    private fun isBlackBarTargetWindow(
+        window: Window,
+        attrs: WindowManager.LayoutParams? = null
+    ): Boolean {
+        if (isActivityWindow(window, attrs)) return true
+        val effectiveType = attrs?.type ?: window.attributes.type
+        return isBlackBarTargetType(effectiveType)
+    }
+
+    private fun isBlackBarTargetType(type: Int): Boolean {
+        return (type in WindowManager.LayoutParams.FIRST_APPLICATION_WINDOW..
+            WindowManager.LayoutParams.LAST_APPLICATION_WINDOW) ||
+            isSupportedDialogOrPopupType(type)
+    }
+
+    private fun isBlackBarDecorView(view: View): Boolean {
+        if (BlackBarHelper.isRegisteredDecorView(view)) return true
+        val lp = view.layoutParams as? WindowManager.LayoutParams
+        val type = lp?.type ?: WindowManager.LayoutParams.TYPE_BASE_APPLICATION
+        return type == WindowManager.LayoutParams.TYPE_BASE_APPLICATION
+    }
+
+    private fun isSupportedDialogOrPopupType(type: Int): Boolean {
+        return type == WindowManager.LayoutParams.TYPE_APPLICATION ||
+            type == WindowManager.LayoutParams.TYPE_APPLICATION_PANEL ||
+            type == WindowManager.LayoutParams.TYPE_APPLICATION_SUB_PANEL ||
+            type == WindowManager.LayoutParams.TYPE_APPLICATION_ATTACHED_DIALOG
+    }
+
+    private fun resolveActivityDisplay(activity: Activity): Display? = runCatching {
+        activity.display ?: activity.window?.peekDecorView()?.display
+    }.getOrNull()
+
+    private fun resolveDialogDisplay(dialog: Dialog, window: Window): Display? = runCatching {
+        window.peekDecorView()?.display ?: dialog.context.display
+    }.getOrNull()
+
+    private fun resolveDisplay(window: Window): Display? = runCatching {
+        window.peekDecorView()?.display ?: window.context.display
+    }.getOrNull()
+
+    private fun resolveViewDisplay(view: View): Display? = runCatching {
+        view.display ?: view.rootView.display ?: view.context.display
+    }.getOrNull()
+
+    private fun resolveViewRootDisplay(viewRootImpl: Any?, view: View): Display? {
+        return runCatching {
+            view.display
+                ?: (XposedHelpers.getObjectField(viewRootImpl, "mDisplay") as? Display)
+                ?: view.context.display
+        }.getOrNull()
+    }
+
+    private fun resolveWindowManagerDisplay(wmImpl: Any?, view: View): Display? {
+        return runCatching {
+            view.display
+                ?: view.context.display
+                ?: (XposedHelpers.getObjectField(wmImpl, "mContext") as? Context)?.display
+        }.getOrNull()
+    }
+
+    private fun resolveTargetSdk(context: Context?): Int {
+        return runCatching { context?.applicationInfo?.targetSdkVersion ?: 0 }.getOrDefault(0)
+    }
+
+    private fun sanitizeIfCoverView(
+        view: View,
+        insets: WindowInsets,
+        source: String
+    ): WindowInsets {
+        val config = currentConfig
+        if (!config.isRemoveBarMode) return insets
+
+        val display = resolveViewDisplay(view)
+        if (!BlackBarHelper.isInternalCoverDisplay(display)) return insets
+
+        val winType = runCatching {
+            (view.rootView.layoutParams as? WindowManager.LayoutParams)?.type
+        }.getOrNull() ?: WindowManager.LayoutParams.TYPE_BASE_APPLICATION
+
+        if (winType != WindowManager.LayoutParams.TYPE_BASE_APPLICATION &&
+            !config.allowDialogsInCutout
+        ) {
+            return insets
+        }
+
+        val navBottom = insets.getInsets(WindowInsets.Type.navigationBars()).bottom
+        val cutoutBottom = insets.getInsets(WindowInsets.Type.displayCutout()).bottom
+        val safeCutoutBottom = insets.displayCutout?.safeInsetBottom ?: 0
+        val effectiveCutoutBottom = maxOf(cutoutBottom, safeCutoutBottom)
+        val tappableBottom = insets.getInsets(WindowInsets.Type.tappableElement()).bottom
+        val isFullscreen = isActiveFullscreenWindow(view, navBottom)
+
+        val sanitized = InsetsSanitizer.stripBottomCoverInsets(
+            insets = insets,
+            preserveFullscreenCutout = config.preserveFullscreenCutout,
+            isFullscreenWindow = isFullscreen
+        )
+        if (sanitized !== insets) {
+            logInsetsActionIfChanged(
+                packageName = targetPackageName,
+                action = "Stripped",
+                source = source,
+                navBottom = navBottom,
+                cutoutBottom = effectiveCutoutBottom,
+                tappableBottom = tappableBottom,
+                isFullscreen = isFullscreen
+            )
+        } else if (config.preserveFullscreenCutout &&
+            isFullscreen &&
+            (navBottom > 0 || effectiveCutoutBottom > 0 || tappableBottom > 0)
+        ) {
+            logInsetsActionIfChanged(
+                packageName = targetPackageName,
+                action = "Preserved fullscreen",
+                source = source,
+                navBottom = navBottom,
+                cutoutBottom = effectiveCutoutBottom,
+                tappableBottom = tappableBottom,
+                isFullscreen = isFullscreen
+            )
+        }
+        return sanitized
+    }
+
+    private fun ensurePrefs(): XSharedPreferences? {
+        xSharedPrefs?.let { return it }
+        return synchronized(prefsLock) {
+            xSharedPrefs ?: runCatching {
+                XSharedPreferences(BuildConfig.APPLICATION_ID, PrefsContract.PREFS_NAME)
+            }.getOrNull()?.also { xSharedPrefs = it }
+        }
+    }
+
+    private fun refreshConfig(packageName: String): AppConfig {
+        if (packageName.isEmpty()) return currentConfig
+        val prefs = ensurePrefs()
+        val config = if (prefs != null) {
+            runCatching {
+                prefs.reload()
+                PrefsContract.readAppConfig(prefs, packageName)
+            }.getOrElse { PrefsContract.defaultAppConfig() }
+        } else {
+            PrefsContract.defaultAppConfig()
+        }
+        currentConfig = config
+        return config
+    }
+
+    private fun logInsetsActionIfChanged(
+        packageName: String,
+        action: String,
+        source: String,
+        navBottom: Int,
+        cutoutBottom: Int,
+        tappableBottom: Int,
+        isFullscreen: Boolean
+    ) {
+        if (!currentConfig.debugLogs) return
+        val key = InsetsLogKey(
+            packageName = packageName,
+            action = action,
+            navBottom = navBottom,
+            cutoutBottom = cutoutBottom,
+            tappableBottom = tappableBottom,
+            isFullscreen = isFullscreen
+        )
+        if (lastInsetsLogKey == key) return
+        lastInsetsLogKey = key
+        debugLog(
+            "$action ($source): pkg=$packageName, navBottom=$navBottom, " +
+                "cutoutBottom=$cutoutBottom, tappableBottom=$tappableBottom, " +
+                "fullscreen=$isFullscreen"
+        )
+    }
+
+    private fun logPopupExpandedIfChanged(packageName: String, fromBottom: Int, toBottom: Int) {
+        if (!currentConfig.debugLogs) return
+        val key = PopupLogKey(packageName, fromBottom, toBottom)
+        if (lastPopupLogKey == key) return
+        lastPopupLogKey = key
+        debugLog("Expanded popup displayFrame: pkg=$packageName, bottom=$fromBottom->$toBottom")
+    }
+
+    private fun debugLog(message: String) {
+        if (currentConfig.debugLogs) {
+            XposedBridge.log("$LOG_PREFIX $message")
+        }
+    }
+
+    companion object {
+        private const val LOG_PREFIX = "[NoCoverBar]"
+        private val COVER_FIT_INSETS_MASK =
+            WindowInsets.Type.navigationBars() or
+                WindowInsets.Type.displayCutout() or
+                WindowInsets.Type.tappableElement()
+
+        private val hooksInstalled = AtomicBoolean(false)
+        private val prefsLock = Any()
+        private val popupMeasureDepth = ThreadLocal<Int>()
+        private val navBarHiddenControllers = WeakHashMap<Any, Boolean>()
+        private val savedWindowStates = WeakHashMap<Window, SavedWindowState>()
+        private val savedDialogWindowStates = WeakHashMap<Window, SavedDialogWindowState>()
+        private val lastLoggedWindowDisplay = WeakHashMap<Window, Int>()
+        private val decorToWindow = WeakHashMap<View, WeakReference<Window>>()
+
+        @Volatile
+        private var targetPackageName: String = ""
+
+        @Volatile
+        private var xSharedPrefs: XSharedPreferences? = null
+
+        @Volatile
+        private var currentConfig: AppConfig = PrefsContract.defaultAppConfig()
+
+        @Volatile
+        private var lastInsetsLogKey: InsetsLogKey? = null
+
+        @Volatile
+        private var lastPopupLogKey: PopupLogKey? = null
+    }
+}

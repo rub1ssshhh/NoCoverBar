@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Translucent expanded content fill wrapping down around the camera corner -->
+    <path
+        android:fillColor="#264FC3F7"
+        android:pathData="M36,35 H72 A5,5 0 0 1 77,40 V61 H61 C56,61 54,63 54,68 V73 H36 A5,5 0 0 1 31,68 V40 A5,5 0 0 1 36,35 Z" />
+
+    <!-- Subtle flip folder contour above the bottom-right camera bay -->
+    <path
+        android:strokeColor="#8082B1FF"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:pathData="M54,74 V68 C54,63 56,61 61,61 H78" />
+
+    <!-- Stylized foldable cover screen outline (horizontally elongated rounded rect) -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M36,32 H72 A8,8 0 0 1 80,40 V68 A8,8 0 0 1 72,76 H36 A8,8 0 0 1 28,68 V40 A8,8 0 0 1 36,32 Z" />
+
+    <!-- Downward expansion wave & arrow bypassing the cameras -->
+    <path
+        android:strokeColor="#4FC3F7"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M51,41 C45,42 42.5,46 42.5,52 V67.5" />
+    <path
+        android:strokeColor="#82B1FF"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M36.5,61.5 L42.5,68 L48.5,61.5" />
+
+    <!-- Left camera lens in bottom-right corner -->
+    <path
+        android:fillColor="#0B0D10"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.5"
+        android:pathData="M58.1,68.5 A3.4,3.4 0 1 0 64.9,68.5 A3.4,3.4 0 1 0 58.1,68.5 Z" />
+    <path
+        android:fillColor="#82B1FF"
+        android:pathData="M60.4,68.5 A1.1,1.1 0 1 0 62.6,68.5 A1.1,1.1 0 1 0 60.4,68.5 Z" />
+
+    <!-- Right camera lens in bottom-right corner -->
+    <path
+        android:fillColor="#0B0D10"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.5"
+        android:pathData="M68.1,68.5 A3.4,3.4 0 1 0 74.9,68.5 A3.4,3.4 0 1 0 68.1,68.5 Z" />
+    <path
+        android:fillColor="#82B1FF"
+        android:pathData="M70.4,68.5 A1.1,1.1 0 1 0 72.6,68.5 A1.1,1.1 0 1 0 70.4,68.5 Z" />
+</vector>
