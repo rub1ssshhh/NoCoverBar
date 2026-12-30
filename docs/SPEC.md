@@ -1,9 +1,9 @@
-# SPEC.md — Техническая спецификация NoCoverBar (v1.0.0)
+# SPEC.md — Техническая спецификация NoCoverBar (v1.1.3)
 
 ## 1. Метаданные и стек
 - **Название:** `NoCoverBar`
 - **Application ID:** `io.github.rub1ssshhh.nocoverbar`
-- **Версия:** `versionCode = 8`, `versionName = "1.0.0"`
+- **Версия:** `versionCode = 12`, `versionName = "1.1.3"`
 - **Язык и сборка:** Kotlin + Gradle Kotlin DSL (`build.gradle.kts`, `settings.gradle.kts`)
 - **SDK:** `compileSdk = 36`, `minSdk = 30`, `targetSdk = 36`, `JavaVersion.VERSION_17`
 - **Gradle buildFeatures:** `buildConfig = true`
@@ -40,22 +40,26 @@
   - `modeKey(pkg)` = `"app_${pkg}_mode"` (при отсутствии читаются legacy-ключи `app_${pkg}_enabled` / `app_${pkg}_force_black_bar_mode` для миграции)
   - `dialogsKey(pkg)` = `"app_${pkg}_dialogs"` (`DEFAULT_DIALOGS = false`)
   - `preserveFullscreenKey(pkg)` = `"app_${pkg}_preserve_fullscreen"` (`DEFAULT_PRESERVE_FULLSCREEN = true`)
+  - `blackBarRoundedCornersKey(pkg)` = `"app_${pkg}_black_bar_rounded_corners"` (`DEFAULT_BLACK_BAR_ROUNDED_CORNERS = true`)
   - `clearAppSettings(editor, pkg)` удаляет все текущие и legacy-ключи (`app_${pkg}_enabled`, `app_${pkg}_force_black_bar_mode`, `app_${pkg}_keep_cutout`).
 - Модель конфигурации:
-  - `data class AppConfig(val mode: Int, val allowDialogsInCutout: Boolean, val preserveFullscreenCutout: Boolean, val debugLogs: Boolean)` со свойствами `isRemoveBarMode`, `isBlackBarMode`, `isPaused`.
+  - `data class AppConfig(val mode: Int, val allowDialogsInCutout: Boolean, val preserveFullscreenCutout: Boolean, val blackBarRoundedCorners: Boolean, val debugLogs: Boolean)` со свойствами `isRemoveBarMode`, `isBlackBarMode`, `isPaused`.
 
 ## 4. Интерфейс настроек (`SettingsActivity.kt` и локализация)
 - **Локализация (3 языка) и ручной выбор языка:** `res/values/strings.xml` (EN), `res/values-ru/strings.xml` (RU), `res/values-zh-rCN/strings.xml` (简体中文). Выбранный язык хранится в `nocoverbar_ui_prefs` (`MODE_PRIVATE`) и применяется через `attachBaseContext` + `createConfigurationContext(config)` (`setLocale` + `setLayoutDirection`); сортировка списка использует `resources.configuration.locales[0] ?: Locale.getDefault()`.
 - **Доступ к настройкам:** `getSharedPreferences(PrefsContract.PREFS_NAME, Context.MODE_WORLD_READABLE)` с обработкой `SecurityException` (баннер сверху + режим только чтения).
 - **Edge-to-Edge окно:** `configureEdgeToEdgeWindow()` (`setDecorFitsSystemWindows(false)`, прозрачные системные бары, `LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS`), `rootLayout.setOnApplyWindowInsetsListener` с учётом `systemBars()`, `displayCutout()` и `ime()`, у `ListView` включено `clipToPadding = false`.
 - **Главный экран:**
-  - Верхняя панель (`NoCoverBar v1.0.0` + кнопка «Настройки»).
+  - Верхняя панель (`NoCoverBar v1.1.3` + кнопка «Настройки»).
   - Краткая подсказка про Scope над строкой поиска.
   - Поиск (`EditText`) по названию / `packageName`, фильтр «Показать системные» (изменённые приложения отображаются всегда и закреплены сверху).
-  - Список (`ListView` + `BaseAdapter` + `ViewHolder` + фоновая загрузка иконок в `LruCache`): у приложений со стандартными настройками строка статуса скрыта (`View.GONE`), бейдж показывается (`View.VISIBLE`) только у изменённых приложений.
+  - Список (`ListView` + `BaseAdapter` + `ViewHolder` + фоновая загрузка иконок в `LruCache`): у приложений со стандартными настройками строка статуса скрыта (`View.GONE`), бейдж показывается (`View.VISIBLE`) только у изменённых приложений (в режиме `MODE_BLACK_BAR` при отключённом скруглении добавляется метка `Прямые углы`).
 - **Карточка настроек приложения (`showAppSettingsDialog`):**
   - `RadioGroup` из 3 режимов с описаниями (`Убрать полосу`, `Чёрная полоса`, `Пауза`).
-  - Разделитель и секция «Настройки режима „Убрать полосу“» с 2 `Switch` (`dialogs`, `preserve_fullscreen`); при выборе `MODE_BLACK_BAR` или `MODE_PAUSED` секция затемняется (`alpha = 0.4f`) и отключается.
+  - Две отдельные секции с разделителями под выбором режима:
+    - `removeBarOptionsContainer` («Настройки режима „Убрать полосу“» с 2 `Switch`: `dialogs`, `preserve_fullscreen`) — видна (`View.VISIBLE`) только при `MODE_REMOVE_BAR`, иначе `View.GONE`.
+    - `blackBarOptionsContainer` («Настройки режима „Чёрная полоса“» с 1 `Switch`: `black_bar_rounded_corners`, дефолт `true`) — видна (`View.VISIBLE`) только при `MODE_BLACK_BAR`, иначе `View.GONE`.
+    - При `MODE_PAUSED` обе секции скрыты (`View.GONE`).
   - Памятка про Force Stop, кнопки `Сбросить` (активна только при `isWritable && hasCustomSettings`) и `Готово`.
   - **Диалог подтверждения остановки (`showForceStopConfirmDialog`):** если при нажатии «Готово» или «Сбросить» настройки приложения реально изменились относительно исходного снимка `initialConfig`, предлагается остановить приложение («Позже» / «Да»). При подтверждении в `workerExecutor` проверяется валидность имени пакета (`^[a-zA-Z0-9._]+$`) и выполняется `su -c "am force-stop <pkg>"` с таймаутом 4 с; при успехе выводится `Toast`, при отсутствии root-прав или ошибке — `Toast` и переход на системный экран `Settings.ACTION_APPLICATION_DETAILS_SETTINGS`.
 - **Глобальный диалог «Настройки» (`showGlobalSettingsDialog`):**
@@ -67,7 +71,7 @@
 Точка входа `HookEntry : IXposedHookLoadPackage`:
 - **Фильтрация процессов:** игнорирует `android`, `system_server`, `BuildConfig.APPLICATION_ID`, а также вторичную загрузку WebView-пакетов внутри других процессов (`isWebViewPackage(pkgName) && processName != pkgName`).
 - **Строгая изоляция дисплея (`BlackBarHelper.isInternalCoverDisplay`):** модификации выполняются только при `displayId != Display.DEFAULT_DISPLAY` и `Display.getType() == Display.TYPE_INTERNAL` (с fallback по флагам без `FLAG_PRESENTATION` / `FLAG_PRIVATE`). Основной экран, DeX, HDMI и виртуальные дисплеи не затрагиваются.
-- **Обновление конфигурации:** `XSharedPreferences` перезагружается в `handleLoadPackage`, `Activity.onCreate`, `Activity.onResume`, `Dialog.onStart` и кэшируется в `@Volatile currentConfig`.
+- **Обновление конфигурации:** `XSharedPreferences` перезагружается в `handleLoadPackage`, `Activity.onCreate`, `Activity.onResume`, `Dialog.show`, `Dialog.onStart` и кэшируется в `@Volatile currentConfig`.
 - **Режим `MODE_PAUSED`:** модификации не применяются; если окно или `DecorView` были изменены ранее в этом процессе, состояние восстанавливается.
 
 ### Режим `MODE_REMOVE_BAR` (по умолчанию)
@@ -80,10 +84,14 @@
    - **Защита полноэкранного режима (`preserveFullscreenCutout`):** по трекеру `InsetsController.hide` / `setRequestedVisibleTypes` и `windowSystemUiVisibility` (`isActiveFullscreenWindow`) сохраняет отступ выреза в полноэкранных плеерах и играх.
 
 ### Режим `MODE_BLACK_BAR` (`BlackBarHelper.kt` + `InsetsSanitizer.stripAppliedBlackBarInsets`)
-1. **Политика окна и `WindowManager`:**
-   - Принудительно выставляет `LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER`, снимает `FLAG_LAYOUT_NO_LIMITS` и задаёт `navigationBarColor = Color.BLACK` в `Activity`, `Dialog`, `Window.setAttributes`, `Window.setFlags`, `PhoneWindow.setNavigationBarColor`, `WindowManagerImpl`, `WindowManagerGlobal` и `ViewRootImpl.setView`.
-2. **Динамический padding и AMOLED-заливка (`BlackBarHelper`):**
-   - Измеряет непокрытую часть физического `DisplayCutout` за вычетом уже сделанной WMS обрезки (`measureUncoveredCutout` и `computeAlreadyInsetInDecor`), чтобы не удваивать полосу в приложениях с `targetSdk <= 34`.
-   - Задаёт динамический padding на `android.R.id.content` (для Edge-to-Edge / `targetSdk >= 35` / `SurfaceView`) и добавляет в `DecorView` чёрные (`Color.BLACK`) краевые scrim-вью только на ширину/высоту скомпенсированного выреза, сохраняя исходный фон приложения.
+1. **Политика окна, вторичные окна и `WindowManager`:**
+   - Принудительно выставляет `LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER`, снимает `FLAG_LAYOUT_NO_LIMITS` и задаёт `navigationBarColor = Color.BLACK` в `Activity`, `Dialog` (`show`, `onStart`, `onWindowFocusChanged`), `Window.setAttributes`, `Window.setFlags`, `PhoneWindow.setNavigationBarColor`, `WindowManagerImpl`, `WindowManagerGlobal` и `ViewRootImpl.setView`.
+   - Поддерживает не только базовые окна `Activity` (`TYPE_BASE_APPLICATION`), но и вторичные полноэкранные окна (`Dialog` / `TYPE_APPLICATION`, `TYPE_APPLICATION_PANEL`, `TYPE_APPLICATION_ATTACHED_DIALOG` и raw-оверлеи через `WindowManager.addView` вплоть до `LAST_APPLICATION_WINDOW`, включая `ty=99` вроде `Telegram PhotoViewer`): `applyDialogPolicy` и `WindowManagerImpl` (`afterHookedMethod`) подключают к их корневому `View` единый `BlackBarHelper.attachRootView(...)`, а `isBlackBarDecorView` / `isBlackBarOverlayWindowType` пропускают их в обработку `dispatchApplyWindowInsets`.
+2. **Динамический padding, разделение `pad`/`scrim`, фильтр окон, `SurfaceView` и скругление углов (`BlackBarHelper`):**
+   - Дожидается реальных размеров окна (`effectiveW > 0 && effectiveH > 0`), при этом для устранения гонки первого кадра перехватывает `ViewRootImpl.performMeasure(int, int)` (`BlackBarHelper.onBeforePerformMeasure`) и применяет `padding` и `BlackBarOverlayDrawable` **синхронно до первой раскладки и создания `SurfaceView` / Vulkan swapchain** (например, в PPSSPP), после чего также отслеживает изменения через `dispatchApplyWindowInsets` и `OnLayoutChangeListener`; измеряет физический `DisplayCutout` (`rawCutout`) и его непокрытую часть (`uncoveredCutout`) за вычетом уже сделанной WMS обрезки (`measureCutoutGeometry`).
+   - Фильтрует мелкие плавающие окна, тулбары и компактные диалоги (`isFullCoverWindow`, порог `>= 85%` безопасной области экрана, например мини-окно `108x324` в WPS Office), не применяя к ним `padding` и `BlackBarOverlayDrawable` (при уменьшении ранее обработанного окна состояние очищается).
+   - Разделяет расчёт `padding` для контента (`pad = uncovered - already` с учётом `computeAlreadyInsetInDecor`, чтобы не удваивать полосу, если `android.R.id.content` уже сжат внутри `DecorView`, как в WPS Office) и высоту чёрного скрама в оверлее (`scrim = uncovered`), благодаря чему `BlackBarOverlayDrawable` (`rootView.overlay`) всегда заливает всю непокрытую зону выреза (`#000000`) и строит углы строго по реальной внутренней границе контента (без добавления/удаления дочерних `View` в `DecorView` во время `onLayout`, что исключает `NullPointerException` в `FrameLayout.layoutChildren`).
+   - **Композиция поверх `SurfaceView` (`gatherTransparentRegion`):** перехват `ViewGroup.gatherTransparentRegion(Region)` и `com.android.internal.policy.DecorView.gatherTransparentRegion(Region)` (`installTransparentRegionHooks` → `BlackBarHelper.excludeOverlayFromTransparentRegion` + отложенный `requestTransparentRegion`) вычитает области скрама и ограничивающие квадраты скруглённых углов из `transparentRegion` корневого окна, чтобы `SurfaceFlinger` не отбрасывал вогнутые углы поверх `SurfaceView` в играх (PPSSPP, Unity, Smash Hit и др.).
+   - При включённой опции `blackBarRoundedCorners` рисует в `BlackBarOverlayDrawable` вогнутые чёрные (`#000000`) углы вдоль внутренней границы выреза (работает поверх `SurfaceView`/Unity, в WMS-обрезанных и вторичных окнах `Dialog`/`ty=99`). Радиус вычисляется универсально без хардкода пикселей по противоположному углу стекла через Android 12+ `RoundedCorner` API (`WindowInsets.getRoundedCorner` с учётом `CompatSandbox` → `Display.getRoundedCorner` с масштабированием → универсальный `18dp` fallback на API 30 / при нулевом радиусе от прошивки).
    - Очищает уже скомпенсированные стороны у `displayCutout`/`navigationBars`/`tappableElement` и корректирует `ime.bottom` в `InsetsSanitizer.stripAppliedBlackBarInsets`, чтобы дочерние контейнеры не рисовали вторую полосу и не оставляли зазор над клавиатурой.
-   - При разворачивании смартфона на `displayId == 0` мгновенно восстанавливает padding, удаляет scrim-вью и возвращает исходные атрибуты окна.
+   - При разворачивании смартфона на `displayId == 0` мгновенно восстанавливает padding, удаляет `BlackBarOverlayDrawable` из `rootView.overlay` (с обновлением `transparentRegion`) и возвращает исходные атрибуты окна (включая диалоги).

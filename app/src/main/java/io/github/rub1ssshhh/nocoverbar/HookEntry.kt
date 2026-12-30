@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Rect
+import android.graphics.Region
 import android.view.Display
 import android.view.View
 import android.view.ViewGroup
@@ -82,7 +83,8 @@ class HookEntry : IXposedHookLoadPackage {
         debugLog(
             "Loaded in $pkgName (process=${lpparam.processName}, " +
                 "mode=${config.mode}, dialogs=${config.allowDialogsInCutout}, " +
-                "preserveFullscreen=${config.preserveFullscreenCutout})"
+                "preserveFullscreen=${config.preserveFullscreenCutout}, " +
+                "roundedCorners=${config.blackBarRoundedCorners})"
         )
 
         installWindowPolicyHooks()
@@ -92,6 +94,7 @@ class HookEntry : IXposedHookLoadPackage {
         installAntiOverwriteHooks(lpparam.classLoader)
         installWindowManagerHooks(lpparam.classLoader)
         installInsetsHooks()
+        installTransparentRegionHooks(lpparam.classLoader)
     }
 
     private fun installWindowPolicyHooks() {
@@ -140,6 +143,22 @@ class HookEntry : IXposedHookLoadPackage {
     }
 
     private fun installDialogHooks() {
+        runCatching {
+            XposedHelpers.findAndHookMethod(
+                Dialog::class.java,
+                "show",
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        val dialog = param.thisObject as? Dialog ?: return
+                        runCatching {
+                            refreshConfig(targetPackageName)
+                            applyDialogPolicy(dialog)
+                        }
+                    }
+                }
+            )
+        }
+
         runCatching {
             XposedHelpers.findAndHookMethod(
                 Dialog::class.java,
@@ -442,6 +461,28 @@ class HookEntry : IXposedHookLoadPackage {
                             params.fitInsetsTypes and COVER_FIT_INSETS_MASK.inv()
                     }
                 }
+
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    runCatching {
+                        val config = currentConfig
+                        if (!config.isBlackBarMode) return
+                        val view = param.args.getOrNull(0) as? View ?: return
+                        val params = param.args.getOrNull(1) as? WindowManager.LayoutParams
+                            ?: return
+                        if (!isBlackBarOverlayWindowType(params.type)) return
+                        val display = resolveWindowManagerDisplay(param.thisObject, view)
+                        if (!BlackBarHelper.isInternalCoverDisplay(display)) return
+
+                        BlackBarHelper.attachRootView(
+                            rootView = view,
+                            display = display,
+                            packageName = view.context?.packageName ?: targetPackageName,
+                            targetSdkVersion = resolveTargetSdk(view.context),
+                            roundedCorners = config.blackBarRoundedCorners,
+                            debugLogs = config.debugLogs
+                        )
+                    }
+                }
             }
 
             XposedHelpers.findAndHookMethod(
@@ -537,6 +578,44 @@ class HookEntry : IXposedHookLoadPackage {
                     }
                 }
             )
+
+            XposedHelpers.findAndHookMethod(
+                viewRootImplClass,
+                "performMeasure",
+                Int::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        runCatching {
+                            val config = currentConfig
+                            val rootView =
+                                XposedHelpers.getObjectField(param.thisObject, "mView") as? View
+                                    ?: return
+                            if (config.isPaused) {
+                                if (BlackBarHelper.isRegisteredDecorView(rootView)) {
+                                    BlackBarHelper.restoreForDecorView(rootView)
+                                    restoreWindowByDecorView(rootView)
+                                }
+                                return
+                            }
+                            if (!config.isBlackBarMode) return
+                            if (!isBlackBarDecorView(rootView)) return
+                            val widthSpec = param.args.getOrNull(0) as? Int ?: return
+                            val heightSpec = param.args.getOrNull(1) as? Int ?: return
+                            val display = resolveViewRootDisplay(param.thisObject, rootView)
+                            BlackBarHelper.onBeforePerformMeasure(
+                                rootView = rootView,
+                                display = display,
+                                widthMeasureSpec = widthSpec,
+                                heightMeasureSpec = heightSpec,
+                                roundedCorners = config.blackBarRoundedCorners,
+                                debugLogs = config.debugLogs,
+                                onLeftCoverDisplay = { restoreWindowByDecorView(rootView) }
+                            )
+                        }
+                    }
+                }
+            )
         }
     }
 
@@ -567,6 +646,7 @@ class HookEntry : IXposedHookLoadPackage {
                                     val adjusted = BlackBarHelper.onDecorDispatchApplyInsets(
                                         decorView = view,
                                         rawInsets = insets,
+                                        roundedCorners = config.blackBarRoundedCorners,
                                         debugLogs = config.debugLogs,
                                         onLeftCoverDisplay = { restoreWindowByDecorView(view) }
                                     )
@@ -639,6 +719,43 @@ class HookEntry : IXposedHookLoadPackage {
                         }
                     }
                 }
+            )
+        }
+    }
+
+    private fun installTransparentRegionHooks(classLoader: ClassLoader?) {
+        val hook = object : XC_MethodHook() {
+            override fun afterHookedMethod(param: MethodHookParam) {
+                runCatching {
+                    val config = currentConfig
+                    if (!config.isBlackBarMode) return
+                    val view = param.thisObject as? View ?: return
+                    if (view.parent is View) return
+                    val region = param.args.firstOrNull() as? Region ?: return
+                    BlackBarHelper.excludeOverlayFromTransparentRegion(view, region)
+                }
+            }
+        }
+
+        runCatching {
+            XposedHelpers.findAndHookMethod(
+                ViewGroup::class.java,
+                "gatherTransparentRegion",
+                Region::class.java,
+                hook
+            )
+        }
+
+        runCatching {
+            val decorViewClass = XposedHelpers.findClass(
+                "com.android.internal.policy.DecorView",
+                classLoader
+            )
+            XposedHelpers.findAndHookMethod(
+                decorViewClass,
+                "gatherTransparentRegion",
+                Region::class.java,
+                hook
             )
         }
     }
@@ -759,6 +876,7 @@ class HookEntry : IXposedHookLoadPackage {
             activity = activity,
             decorView = decorView,
             display = display,
+            roundedCorners = config.blackBarRoundedCorners,
             debugLogs = config.debugLogs
         )
         decorView?.requestApplyInsets()
@@ -793,7 +911,14 @@ class HookEntry : IXposedHookLoadPackage {
 
     private fun restoreWindowByDecorView(decorView: View) {
         val window = synchronized(decorToWindow) { decorToWindow[decorView]?.get() } ?: return
-        restoreWindowOnly(window, decorView)
+        val isDialog = synchronized(savedDialogWindowStates) {
+            savedDialogWindowStates.containsKey(window)
+        }
+        if (isDialog) {
+            restoreDialogWindowState(window)
+        } else {
+            restoreWindowOnly(window, decorView)
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -844,8 +969,14 @@ class HookEntry : IXposedHookLoadPackage {
             return
         }
 
+        val decorView = window.peekDecorView()
+
         if (config.isBlackBarMode) {
-            restoreDialogWindowState(window)
+            if (decorView != null) {
+                synchronized(decorToWindow) {
+                    decorToWindow[decorView] = WeakReference(window)
+                }
+            }
             val attrs = window.attributes
             synchronized(savedDialogWindowStates) {
                 if (!savedDialogWindowStates.containsKey(window)) {
@@ -859,19 +990,50 @@ class HookEntry : IXposedHookLoadPackage {
                     )
                 }
             }
-            val clearedFlags = attrs.flags and WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS.inv()
-            if (attrs.layoutInDisplayCutoutMode !=
-                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER ||
-                attrs.flags != clearedFlags
+            val beforeMode = attrs.layoutInDisplayCutoutMode
+            val beforeFlags = attrs.flags
+            val clearedFlags = beforeFlags and WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS.inv()
+            if (beforeMode != WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER ||
+                beforeFlags != clearedFlags
             ) {
                 attrs.layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER
                 attrs.flags = clearedFlags
                 window.attributes = attrs
+                BlackBarHelper.logPolicyChange(
+                    source = "DialogPolicy",
+                    packageName = dialog.context?.packageName ?: targetPackageName,
+                    targetSdkVersion = resolveTargetSdk(dialog.context),
+                    display = display,
+                    beforeMode = beforeMode,
+                    afterMode = attrs.layoutInDisplayCutoutMode,
+                    beforeFlags = beforeFlags,
+                    afterFlags = attrs.flags,
+                    debugLogs = config.debugLogs
+                )
             }
-            window.peekDecorView()?.requestApplyInsets()
+            if (window.navigationBarColor != Color.BLACK) {
+                window.navigationBarColor = Color.BLACK
+            }
+            if (window.isNavigationBarContrastEnforced) {
+                window.isNavigationBarContrastEnforced = false
+            }
+            if (decorView != null) {
+                BlackBarHelper.attachRootView(
+                    rootView = decorView,
+                    display = display,
+                    packageName = dialog.context?.packageName ?: targetPackageName,
+                    targetSdkVersion = resolveTargetSdk(dialog.context),
+                    roundedCorners = config.blackBarRoundedCorners,
+                    debugLogs = config.debugLogs
+                )
+                decorView.requestApplyInsets()
+            }
             return
         }
+
+        // Switching from Black Bar mode back to Remove Bar mode on cover screen
+        BlackBarHelper.restoreForDecorView(decorView)
 
         if (!config.allowDialogsInCutout) {
             restoreDialogWindowState(window)
@@ -909,11 +1071,13 @@ class HookEntry : IXposedHookLoadPackage {
         if (window.isNavigationBarContrastEnforced) {
             window.isNavigationBarContrastEnforced = false
         }
-        window.peekDecorView()?.requestApplyInsets()
+        decorView?.requestApplyInsets()
     }
 
     @Suppress("DEPRECATION")
     private fun restoreDialogWindowState(window: Window) {
+        val decorView = window.peekDecorView()
+        BlackBarHelper.restoreForDecorView(decorView)
         val saved = synchronized(savedDialogWindowStates) {
             savedDialogWindowStates.remove(window)
         } ?: return
@@ -935,7 +1099,7 @@ class HookEntry : IXposedHookLoadPackage {
         }
         window.navigationBarColor = saved.navigationBarColor
         window.isNavigationBarContrastEnforced = saved.isNavigationBarContrastEnforced
-        window.peekDecorView()?.requestApplyInsets()
+        decorView?.requestApplyInsets()
     }
 
     private fun enforceBlackBarLayoutParams(
@@ -1069,11 +1233,19 @@ class HookEntry : IXposedHookLoadPackage {
             isSupportedDialogOrPopupType(type)
     }
 
+    private fun isBlackBarOverlayWindowType(type: Int): Boolean {
+        if (type == WindowManager.LayoutParams.TYPE_APPLICATION_STARTING) return false
+        return (type in WindowManager.LayoutParams.FIRST_APPLICATION_WINDOW..
+            WindowManager.LayoutParams.LAST_APPLICATION_WINDOW) ||
+            type == WindowManager.LayoutParams.TYPE_APPLICATION_PANEL ||
+            type == WindowManager.LayoutParams.TYPE_APPLICATION_ATTACHED_DIALOG
+    }
+
     private fun isBlackBarDecorView(view: View): Boolean {
         if (BlackBarHelper.isRegisteredDecorView(view)) return true
         val lp = view.layoutParams as? WindowManager.LayoutParams
         val type = lp?.type ?: WindowManager.LayoutParams.TYPE_BASE_APPLICATION
-        return type == WindowManager.LayoutParams.TYPE_BASE_APPLICATION
+        return isBlackBarOverlayWindowType(type)
     }
 
     private fun isSupportedDialogOrPopupType(type: Int): Boolean {

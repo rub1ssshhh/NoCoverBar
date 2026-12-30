@@ -21,6 +21,7 @@ Configure each scoped app individually inside the **NoCoverBar** app:
 2. **Black bar (AMOLED camera protection)**
    - Designed for games and apps whose UI slides underneath the physical camera lenses.
    - Dynamically constrains the content area along the `DisplayCutout` boundary and fills only the cutout strip with pure `#000000` (AMOLED black) without breaking the app's background, restoring instantly when unfolding to the main screen.
+   - Optional symmetrical rounding of inner corners using the system `RoundedCorner` API, proper compositing over `SurfaceView`/Vulkan games from the first frame, and support for full-cover secondary windows (`Dialog`, overlays).
 3. **Paused**
    - Temporarily disables all modifications for an app without removing it from your LSPosed Scope.
 
@@ -79,7 +80,7 @@ Released under the [MIT License](LICENSE).
 
 ### Три режима на каждое приложение
 1. **Убрать полосу (по умолчанию)** — растягивает приложение на весь внешний экран под зону камер **без Immersive-режима** (жесты «Назад» и «Домой» срабатывают с первого свайпа, клавиатура IME не ломается). Дополнительно можно включить растягивание всплывающих меню/диалогов и защиту кнопок в полноэкранном режиме (видеоплееры `mpv` / `VLC`, игры, PDF в `WPS Office`).
-2. **Чёрная полоса (защита от камер / AMOLED)** — для игр и приложений, чей интерфейс уезжает под объективы: динамически ограничивает область контента по `DisplayCutout` и заливает вырез чистым `#000000` без поломки фона приложения, с мгновенным сбросом при раскрытии телефона.
+2. **Чёрная полоса (защита от камер / AMOLED)** — для игр и приложений, чей интерфейс уезжает под объективы: динамически ограничивает область контента по `DisplayCutout` и заливает вырез чистым `#000000` без поломки фона приложения, с мгновенным сбросом при раскрытии телефона. Поддерживается опциональное симметричное скругление внутренних углов по системному `RoundedCorner` API, корректный композитинг поверх `SurfaceView`/Vulkan-игр с первого кадра и поддержка полноэкранных вторичных окон (`Dialog`, оверлеи).
 3. **Пауза** — временное отключение модуля для приложения без снятия галочки в Scope.
 
 ### Интерфейс и возможности

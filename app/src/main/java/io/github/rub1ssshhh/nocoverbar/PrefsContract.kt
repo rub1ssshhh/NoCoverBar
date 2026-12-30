@@ -23,6 +23,7 @@ object PrefsContract {
     const val DEFAULT_MODE = MODE_REMOVE_BAR
     const val DEFAULT_DIALOGS = false
     const val DEFAULT_PRESERVE_FULLSCREEN = true
+    const val DEFAULT_BLACK_BAR_ROUNDED_CORNERS = true
     const val DEFAULT_DEBUG_LOGS = false
 
     fun modeKey(pkg: String): String = "app_${pkg}_mode"
@@ -30,6 +31,8 @@ object PrefsContract {
     fun dialogsKey(pkg: String): String = "app_${pkg}_dialogs"
 
     fun preserveFullscreenKey(pkg: String): String = "app_${pkg}_preserve_fullscreen"
+
+    fun blackBarRoundedCornersKey(pkg: String): String = "app_${pkg}_black_bar_rounded_corners"
 
     // Legacy keys from v0.2.x kept for seamless migration and reset cleanup
     fun legacyEnabledKey(pkg: String): String = "app_${pkg}_enabled"
@@ -42,6 +45,7 @@ object PrefsContract {
         mode = DEFAULT_MODE,
         allowDialogsInCutout = DEFAULT_DIALOGS,
         preserveFullscreenCutout = DEFAULT_PRESERVE_FULLSCREEN,
+        blackBarRoundedCorners = DEFAULT_BLACK_BAR_ROUNDED_CORNERS,
         debugLogs = DEFAULT_DEBUG_LOGS
     )
 
@@ -70,6 +74,10 @@ object PrefsContract {
                 preserveFullscreenKey(pkg),
                 DEFAULT_PRESERVE_FULLSCREEN
             ),
+            blackBarRoundedCorners = prefs.getBoolean(
+                blackBarRoundedCornersKey(pkg),
+                DEFAULT_BLACK_BAR_ROUNDED_CORNERS
+            ),
             debugLogs = prefs.getBoolean(KEY_DEBUG_LOGS, DEFAULT_DEBUG_LOGS)
         )
     }
@@ -87,6 +95,7 @@ object PrefsContract {
             .remove(modeKey(pkg))
             .remove(dialogsKey(pkg))
             .remove(preserveFullscreenKey(pkg))
+            .remove(blackBarRoundedCornersKey(pkg))
             .remove(legacyEnabledKey(pkg))
             .remove(legacyBlackBarModeKey(pkg))
             .remove(legacyKeepCutoutKey(pkg))
@@ -101,6 +110,7 @@ data class AppConfig(
     val mode: Int = PrefsContract.DEFAULT_MODE,
     val allowDialogsInCutout: Boolean = PrefsContract.DEFAULT_DIALOGS,
     val preserveFullscreenCutout: Boolean = PrefsContract.DEFAULT_PRESERVE_FULLSCREEN,
+    val blackBarRoundedCorners: Boolean = PrefsContract.DEFAULT_BLACK_BAR_ROUNDED_CORNERS,
     val debugLogs: Boolean = PrefsContract.DEFAULT_DEBUG_LOGS
 ) {
     val isRemoveBarMode: Boolean

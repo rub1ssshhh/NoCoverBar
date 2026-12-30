@@ -10,6 +10,7 @@
     <string name="show_system_apps">Show system apps</string>
     <string name="empty_app_list">No matching apps found</string>
     <string name="status_black_bar">Black bar</string>
+    <string name="status_square_corners">Square corners</string>
     <string name="status_paused">Paused</string>
     <string name="status_dialogs_on">Menus: Full screen</string>
     <string name="status_fullscreen_off">Fullscreen: Unprotected</string>
@@ -25,6 +26,9 @@
     <string name="pref_dialogs_desc">Removes the bottom gap under dropdown menus and popups (the lowest item may reach the cameras).</string>
     <string name="pref_preserve_fullscreen_title">Keep buttons clear in videos, games, and PDFs</string>
     <string name="pref_preserve_fullscreen_desc">When an app hides the system bar for fullscreen mode (like mpv, VLC, or PDF view in WPS), keeps camera clearance so controls do not slide under the lenses. Turn off if an extra bar remains in a player or game.</string>
+    <string name="section_black_bar_options">Black bar options</string>
+    <string name="pref_black_bar_rounded_corners_title">Round inner corners</string>
+    <string name="pref_black_bar_rounded_corners_desc">Rounds the corners next to the black bar to match the physical screen glass.</string>
     <string name="force_stop_notice">After changing settings, Force Stop the app and reopen it.</string>
     <string name="action_reset_defaults">Reset</string>
     <string name="action_done">Done</string>

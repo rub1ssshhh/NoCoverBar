@@ -568,12 +568,17 @@ class SettingsActivity : Activity() {
             )
         )
 
-        // Divider + "Remove bar" options section
-        container.addView(createSpacedDividerView(topDp = 4, bottomDp = 10))
+        var dialogRef: AlertDialog? = null
+        fun updateResetButtonState() {
+            dialogRef?.getButton(AlertDialog.BUTTON_NEUTRAL)?.isEnabled =
+                isWritable && PrefsContract.hasCustomSettings(currentPrefs, entry.packageName)
+        }
 
-        val removeOptionsSection = LinearLayout(this).apply {
+        // Section A: "Remove bar" options (visible only in MODE_REMOVE_BAR)
+        val removeBarOptionsContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
+        removeBarOptionsContainer.addView(createSpacedDividerView(topDp = 4, bottomDp = 10))
         val removeOptionsHeader = TextView(this).apply {
             text = getString(R.string.remove_bar_options_title)
             setTextColor(primaryTextColor)
@@ -581,16 +586,10 @@ class SettingsActivity : Activity() {
             setTypeface(typeface, Typeface.BOLD)
             setPadding(0, 0, 0, dp(6))
         }
-        removeOptionsSection.addView(removeOptionsHeader)
-
-        var dialogRef: AlertDialog? = null
-        fun updateResetButtonState() {
-            dialogRef?.getButton(AlertDialog.BUTTON_NEUTRAL)?.isEnabled =
-                isWritable && PrefsContract.hasCustomSettings(currentPrefs, entry.packageName)
-        }
+        removeBarOptionsContainer.addView(removeOptionsHeader)
 
         val dialogsSwitch = addSwitchRow(
-            container = removeOptionsSection,
+            container = removeBarOptionsContainer,
             title = getString(R.string.pref_dialogs_title),
             description = getString(R.string.pref_dialogs_desc),
             checked = config.allowDialogsInCutout,
@@ -604,7 +603,7 @@ class SettingsActivity : Activity() {
         }
 
         val preserveFullscreenSwitch = addSwitchRow(
-            container = removeOptionsSection,
+            container = removeBarOptionsContainer,
             title = getString(R.string.pref_preserve_fullscreen_title),
             description = getString(R.string.pref_preserve_fullscreen_desc),
             checked = config.preserveFullscreenCutout,
@@ -616,15 +615,47 @@ class SettingsActivity : Activity() {
             applyFilterAndSort()
             updateResetButtonState()
         }
+        container.addView(removeBarOptionsContainer)
 
-        fun syncRemoveOptionsState(mode: Int) {
+        // Section B: "Black bar" options (visible only in MODE_BLACK_BAR)
+        val blackBarOptionsContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        blackBarOptionsContainer.addView(createSpacedDividerView(topDp = 4, bottomDp = 10))
+        val blackBarOptionsHeader = TextView(this).apply {
+            text = getString(R.string.section_black_bar_options)
+            setTextColor(primaryTextColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(0, 0, 0, dp(6))
+        }
+        blackBarOptionsContainer.addView(blackBarOptionsHeader)
+
+        val roundedCornersSwitch = addSwitchRow(
+            container = blackBarOptionsContainer,
+            title = getString(R.string.pref_black_bar_rounded_corners_title),
+            description = getString(R.string.pref_black_bar_rounded_corners_desc),
+            checked = config.blackBarRoundedCorners,
+            enabled = isWritable
+        ) { isChecked ->
+            currentPrefs?.edit()
+                ?.putBoolean(PrefsContract.blackBarRoundedCornersKey(entry.packageName), isChecked)
+                ?.apply()
+            applyFilterAndSort()
+            updateResetButtonState()
+        }
+        container.addView(blackBarOptionsContainer)
+
+        fun syncModeOptionSections(mode: Int) {
             val isRemoveBar = mode == PrefsContract.MODE_REMOVE_BAR
-            removeOptionsSection.alpha = if (isRemoveBar) 1.0f else 0.4f
+            val isBlackBar = mode == PrefsContract.MODE_BLACK_BAR
+            removeBarOptionsContainer.visibility = if (isRemoveBar) View.VISIBLE else View.GONE
             dialogsSwitch.isEnabled = isWritable && isRemoveBar
             preserveFullscreenSwitch.isEnabled = isWritable && isRemoveBar
+            blackBarOptionsContainer.visibility = if (isBlackBar) View.VISIBLE else View.GONE
+            roundedCornersSwitch.isEnabled = isWritable && isBlackBar
         }
-        syncRemoveOptionsState(config.mode)
-        container.addView(removeOptionsSection)
+        syncModeOptionSections(config.mode)
 
         radioGroup.setOnCheckedChangeListener { _, checkedId ->
             val newMode = when (checkedId) {
@@ -638,7 +669,7 @@ class SettingsActivity : Activity() {
                 ?.remove(PrefsContract.legacyBlackBarModeKey(entry.packageName))
                 ?.remove(PrefsContract.legacyKeepCutoutKey(entry.packageName))
                 ?.apply()
-            syncRemoveOptionsState(newMode)
+            syncModeOptionSections(newMode)
             applyFilterAndSort()
             updateResetButtonState()
         }
@@ -993,7 +1024,12 @@ class SettingsActivity : Activity() {
 
     private fun formatStatus(config: AppConfig): Pair<String, Int> {
         if (config.isBlackBarMode) {
-            return getString(R.string.status_black_bar) to accentColor
+            val text = if (config.blackBarRoundedCorners) {
+                getString(R.string.status_black_bar)
+            } else {
+                "${getString(R.string.status_black_bar)} • ${getString(R.string.status_square_corners)}"
+            }
+            return text to accentColor
         }
         if (config.isPaused) {
             return getString(R.string.status_paused) to disabledColor

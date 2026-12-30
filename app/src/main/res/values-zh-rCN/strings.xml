@@ -10,6 +10,7 @@
     <string name="show_system_apps">显示系统应用</string>
     <string name="empty_app_list">未找到匹配的应用</string>
     <string name="status_black_bar">黑边保护</string>
+    <string name="status_square_corners">直角</string>
     <string name="status_paused">已暂停</string>
     <string name="status_dialogs_on">菜单：全屏</string>
     <string name="status_fullscreen_off">全屏：不保护</string>
@@ -25,6 +26,9 @@
     <string name="pref_dialogs_desc">消除下拉菜单和弹窗底部的黑边间隙（最底部的菜单项可能会靠近摄像头）。</string>
     <string name="pref_preserve_fullscreen_title">视频、游戏和 PDF 全屏时避开镜头</string>
     <string name="pref_preserve_fullscreen_desc">当应用为全屏模式主动隐藏系统栏（如 mpv、VLC 或 WPS 阅读 PDF）时，保留摄像头安全边距，避免控制按钮滑入镜头下方。若播放器或游戏中仍留有多余黑条，请关闭此项。</string>
+    <string name="section_black_bar_options">黑边模式选项</string>
+    <string name="pref_black_bar_rounded_corners_title">圆角过渡</string>
+    <string name="pref_black_bar_rounded_corners_desc">将应用与黑边交界处的直角修饰为与屏幕玻璃对称的圆角。</string>
     <string name="force_stop_notice">修改设置后，请强行停止（Force Stop）目标应用并重新打开。</string>
     <string name="action_reset_defaults">重置</string>
     <string name="action_done">完成</string>
