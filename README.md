@@ -1,117 +1,237 @@
+<div align="center">
+
 # NoCoverBar
 
-[Русская версия ниже / Russian version below](#русская-версия)
+**Unlock the full cover screen on flip phones — camera cutout control, 360° auto-rotation, and per-app `dp` scaling with zero system modifications.**
 
-A lightweight, universal **LSPosed / Xposed module** (Legacy Xposed API 82, Android 11+ / `minSdk 30`) for flip-style foldable phones with a cover screen and bottom camera cutout. Built purely with the native Android Framework UI (zero third-party UI libraries).
+[![Release](https://img.shields.io/github/v/release/rub1ssshhh/NoCoverBar?style=flat-square&label=Release)](https://github.com/rub1ssshhh/NoCoverBar/releases/latest)
+[![Android](https://img.shields.io/badge/Android-11%2B-3DDC84?style=flat-square&logo=android&logoColor=white)](#requirements)
+[![Xposed](https://img.shields.io/badge/LSPosed-Per--App%20Only-6E5494?style=flat-square)](#installation)
+[![Languages](https://img.shields.io/badge/UI-EN%20%7C%20RU%20%7C%20%E4%B8%AD%E6%96%87-blue?style=flat-square)](#)
 
-Tested on **Samsung Galaxy Z Flip 5 (One UI 8 / Android 16)**, and designed to work universally across built-in cover screens (such as Galaxy Z Flip series, Motorola Razr, Xiaomi MIX Flip, etc.) by dynamically reading `DisplayCutout` geometry and strictly filtering to `Display.TYPE_INTERNAL` secondary displays (`displayId != 0`). The main inner display, Samsung DeX, HDMI, and virtual displays are never modified.
+**English** | [Русский](README_RU.md) | [简体中文](README_ZH.md)
 
----
+<br>
 
-## Features & Per-App Modes
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/images/hero_stock.webp" width="255" alt="Stock Chrome on Galaxy Z Flip 5 cover screen"><br>
+      <sub><b>Stock</b> — wasted bottom bar space</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/hero_remove_bar.webp" width="255" alt="Chrome in Remove bar mode"><br>
+      <sub><b>Remove bar</b> — full edge-to-edge</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/hero_black_bar.webp" width="255" alt="Chrome in Black bar mode with rounded corners"><br>
+      <sub><b>Black bar</b> — pure #000000 & rounded corners</sub>
+    </td>
+  </tr>
+</table>
 
-Configure each scoped app individually inside the **NoCoverBar** app (`v1.2.0`):
-
-1. **Remove bar (default)**
-   - Expands apps across the full cover screen around the camera cutout **without enabling Immersive mode**.
-   - Full 4-orientation support (`0°` / `90°` / `180°` / `270°`): strips `displayCutout` on any active cutout edge alongside the bottom bar.
-   - Single-swipe Back / Home navigation gestures and the soft keyboard (IME) keep working normally.
-   - Optional toggles:
-     - **Expand popups and menus** — removes the bottom gap under dropdown menus, popups, and dialogs.
-     - **Keep buttons clear in videos, games, and PDFs** — preserves camera clearance when an app enters fullscreen mode (e.g., `mpv`, `VLC`, games, PDF view in `WPS Office`) across all orientations so playback controls do not slide under the lenses.
-2. **Black bar (AMOLED camera protection)**
-   - Designed for games and apps whose UI slides underneath the physical camera lenses.
-   - Dynamically constrains the content area along the `DisplayCutout` boundary and fills only the cutout strip with pure `#000000` (AMOLED black) without breaking the app's background, restoring instantly when unfolding to the main screen.
-   - Optional concave rounded corners using the system `RoundedCorner` API — enabled **by default on Galaxy Z Flip 5 / 6 / 7 FE** and **disabled by default on other devices** (toggleable manually).
-   - Proper compositing over `SurfaceView`/Vulkan games from the first frame and support for full-cover secondary windows (`Dialog`, overlays).
-3. **System default**
-   - Leaves bar and cutout behavior untouched so you can use **Auto-rotate (360°)** and/or **Smallest width (dp)** alone.
-4. **Per-orientation modes**
-   - Optionally assign **Remove bar**, **Black bar**, or **System default** independently for `0°`, `90°`, `180°`, and `270°` with live switching on rotation.
-
-### Per-App Display & Orientation Options
-- **Auto-rotate (360°):** unlocks all 4 orientations on the cover screen strictly in App Scope (no `system_server` hooks or reboots), automatically restoring the app's original orientation when unfolded to the main display.
-- **Smallest width (`dp`, `200–960`):** overrides display density per app for both native and `CompatSandbox` apps, invariant across all 4 rotations and bar modes, with clean reset when unfolding to the main display.
-
-### Built-in Settings UI
-- Redesigned compact, fixed-width per-app settings card with a master **Active for this app** switch (pauses the app while preserving all settings) and `(i)` info buttons for bar modes.
-- Native Android Framework UI with **English**, **Russian**, and **Simplified Chinese (`zh-CN`)** localizations and an in-app language switcher.
-- Quick **Force Stop** prompt after changing an app's settings (runs via root if available, or opens the system App Info page as a fallback).
+</div>
 
 ---
 
-## Screenshots
+## Why NoCoverBar?
 
-<!--
-Add before/after screenshots or GIFs here once ready, for example:
+Flip cover screens are small enough already — default bottom bars, camera cutouts eating game HUDs, locked orientation, and oversized UI waste half the display. **NoCoverBar** fixes all of that per app without touching Android system components:
 
-| Before | Remove bar | Black bar (AMOLED) |
-| :---: | :---: | :---: |
-| ![Before](docs/screenshots/before.png) | ![Remove bar](docs/screenshots/remove_bar.png) | ![Black bar](docs/screenshots/black_bar.png) |
--->
-
----
-
-## Installation & Setup
-
-1. Install the **NoCoverBar** APK.
-2. Enable **NoCoverBar** in **LSPosed / Vector** and select **only the target apps you want to modify** in Scope.
-3. *(Optional)* Open **NoCoverBar** to choose a mode or per-app options, then **Force Stop** and reopen the target app so changes take effect.
-
-## Important Warnings
-
-- **Do NOT add banking apps or anti-tamper / integrity-sensitive apps to Scope** — Xposed injection may cause them to crash or refuse to launch.
-- **Apps with fixed bottom buttons** (such as social networks, maps, or unadapted messengers): **Remove bar** mode will push bottom navigation bars underneath the physical camera lenses. Keep those apps out of Scope, or switch them to **Black bar** mode.
+- **No Immersive Mode compromises:** In *Remove bar* mode, Back and Home gestures still trigger on the first swipe, and the soft keyboard stays properly aligned without covering input fields.
+- **AMOLED-safe Black Bar with native-looking corners:** Fills the camera strip with pure `#000000` and optionally rounds the inner corners to match your physical display radius — works cleanly from the first frame even over `SurfaceView` / Vulkan games like `PPSSPP`.
+- **Fine-grained Remove Bar controls:** Expand dropdown menus and popups into the freed area, or automatically keep toolbars clear of the lenses in fullscreen video players, games, and PDF viewers.
+- **360° Auto-Rotate & Per-Orientation Modes:** Rotate any chosen app to all 4 orientations even with the hinge fully closed, and switch bar modes automatically per angle (`0° / 90° / 180° / 270°`). Unfolding to the main screen instantly restores normal behavior.
+- **Per-App Smallest Width (`dp`):** Fit dramatically more content (even unlocking two-pane layouts) on the tiny outer display — or scale controls up for easier tapping. Automatically resets when you unfold.
+- **Zero battery drain & zero bootloop risk:** Runs strictly inside the apps you choose. No background services, no `System Framework` or `SystemUI` patches, and no reboots needed.
 
 ---
 
-## Building from Source
+## Modes & Features
+
+### Bar & Cutout Control
+Choose how each app handles the camera cutout area — globally or **independently for `0°`, `90°`, `180°`, and `270°`**:
+
+| Mode | What it does | Best for |
+| :--- | :--- | :--- |
+| **Remove bar** | Extends app content into the camera cutout area and removes the bottom bar while keeping gestures and keyboard intact. | Browsers, messengers, file managers, feeds, maps, music players. |
+| **Black bar** | Constrains UI strictly to the cutout-safe area, paints the camera strip pure black (`#000000`), and optionally adds symmetrical rounded inner corners. | Games (`PPSSPP`, `Magic Survival`) and apps with buttons pinned right against the cameras. |
+| **System default** | Leaves the bar and cutout completely untouched. | Apps where you only want **Auto-rotate (360°)** or custom **`dp` scaling**. |
+| **Per orientation** | Switches automatically between *Remove bar*, *Black bar*, and *System default* as you rotate the phone (`0° / 90° / 180° / 270°`). | Apps where you want full screen in `0°` / `180°` and a clean black bar in `90°` / `270°`. |
+
+> **Smart defaults:** Symmetrical rounded corners in *Black bar* mode are enabled automatically on **Galaxy Z Flip 5 (`SM-F731*`)**, **Z Flip 6 (`SM-F741*`)**, and **Z Flip 7 FE (`SM-F761*`)**, and default to off on other devices (always toggleable manually).
+
+#### Black Bar over Vulkan / `SurfaceView` Games
+In games that render full-bleed graphics (`PPSSPP`, Unity, Vulkan/OpenGL), touch controls and HUD elements easily get swallowed by the physical lenses. **Black bar** shifts the entire viewport and touch input cleanly above the cameras with smooth rounded corners:
+
+<div align="center">
+  <table>
+    <tr>
+      <td align="center" width="50%">
+        <img src="docs/images/ppsspp_before.webp" width="280" alt="PPSSPP before NoCoverBar — controls covered by cameras"><br>
+        <sub><b>Before (`PPSSPP`)</b> — bottom buttons & boost gauge cut off by lenses</sub>
+      </td>
+      <td align="center" width="50%">
+        <img src="docs/images/ppsspp_black_bar.webp" width="280" alt="PPSSPP with Black bar and rounded corners"><br>
+        <sub><b>Black bar + rounded corners</b> — clean corners, full HUD & accurate touch</sub>
+      </td>
+    </tr>
+  </table>
+</div>
+
+#### Fine-Tuning for *Remove bar* Mode
+Two optional toggles let you tailor *Remove bar* to tricky apps without sacrificing edge-to-edge layout:
+
+- **Expand popups and menus:** Removes the bottom gap under dropdown menus, dialogs, and context popups (`ZArchiver`).
+- **Keep buttons clear in videos, games, and PDFs:** Automatically preserves camera clearance when an app enters fullscreen mode (`mpv`, `VLC`, PDF view in `WPS Office`) so bottom toolbars don't hide behind the lenses.
+
+<div align="center">
+  <table>
+    <tr>
+      <td align="center" width="50%">
+        <img src="docs/images/popups_off.webp" width="270" alt="ZArchiver popup with Expand popups off"><br>
+        <sub><b>Expand popups: Off (`ZArchiver`)</b> — bottom gap under menu</sub>
+      </td>
+      <td align="center" width="50%">
+        <img src="docs/images/popups_on.webp" width="270" alt="ZArchiver popup with Expand popups on"><br>
+        <sub><b>Expand popups: On (`ZArchiver`)</b> — menu extends to the bottom edge</sub>
+      </td>
+    </tr>
+    <tr>
+      <td align="center" width="50%">
+        <img src="docs/images/fullscreen_off.webp" width="270" alt="WPS Office PDF toolbar hidden behind cameras"><br>
+        <sub><b>Fullscreen protection: Off (`WPS Office`)</b> — toolbar hidden under cameras</sub>
+      </td>
+      <td align="center" width="50%">
+        <img src="docs/images/fullscreen_on.webp" width="270" alt="WPS Office PDF toolbar clear above camera strip"><br>
+        <sub><b>Fullscreen protection: On (`WPS Office`)</b> — toolbar kept clear of lenses</sub>
+      </td>
+    </tr>
+  </table>
+</div>
+
+---
+
+### 360° Auto-Rotate & Per-Orientation Modes
+Enable **Auto-rotate (360°)** to rotate any chosen app to `0°`, `90°`, `180°`, and `270°` even while the phone is completely folded. Combine it with **Per orientation** to automatically apply *Black bar* on angles where the cameras block content and *Remove bar* where you want maximum screen area:
+
+<div align="center">
+  <table>
+    <tr>
+      <td align="center" width="50%">
+        <img src="docs/images/rotate_90_black_bar.webp" width="310" alt="AIDA64 rotated 90 degrees with Black bar"><br>
+        <sub><b>Rotated 90° — Black bar</b> — clean rounded frame away from side lenses</sub>
+      </td>
+      <td align="center" width="50%">
+        <img src="docs/images/rotate_270_remove_bar.webp" width="310" alt="AIDA64 rotated 270 degrees with Remove bar"><br>
+        <sub><b>Rotated 270° — Remove bar</b> — full 360° rotation while folded</sub>
+      </td>
+    </tr>
+  </table>
+</div>
+
+---
+
+### Per-App Smallest Width (`dp`)
+Adjust the **Smallest width (`200–960 dp`)** individually for any app on the cover screen — just like Android's Developer Options, except strictly isolated to the outer display:
+- **Lower value** = larger text and easier-to-tap controls.
+- **Higher value** = smaller UI, fitting far more information (and even unlocking tablet-style two-pane layouts in apps like `AIDA64`).
+- Works cleanly for both native apps (like Chrome) and scaled/sandboxed apps, and automatically resets to stock scaling the moment you unfold.
+
+<div align="center">
+  <table>
+    <tr>
+      <td align="center" width="33%">
+        <img src="docs/images/scale_large_ui.webp" width="255" alt="AIDA64 with low dp scaling (larger UI)"><br>
+        <sub><b>Lower `dp`</b> — oversized, easy-to-read UI</sub>
+      </td>
+      <td align="center" width="33%">
+        <img src="docs/images/scale_stock.webp" width="255" alt="AIDA64 with stock cover screen scaling"><br>
+        <sub><b>Stock scale</b> — default cover layout</sub>
+      </td>
+      <td align="center" width="33%">
+        <img src="docs/images/scale_compact_ui.webp" width="255" alt="AIDA64 with high dp scaling (two-pane layout)"><br>
+        <sub><b>Higher `dp`</b> — compact two-pane layout</sub>
+      </td>
+    </tr>
+  </table>
+</div>
+
+---
+
+### Native, Cover-Friendly UI
+Built purely with the native Android Framework (zero heavy UI libraries). Configured apps appear pinned at the top with concise status badges, and every app gets one compact settings card with a master pause switch (preserving all settings), `(i)` mode explanations, a quick Force Stop prompt, and **English / Русский / 简体中文** localization:
+
+<div align="center">
+  <table>
+    <tr>
+      <td align="center" valign="bottom" width="40%">
+        <img src="docs/images/ui_app_list.webp" width="250" alt="NoCoverBar app list on cover screen"><br>
+        <sub><b>Cover-screen app list</b><br>Active badges at a glance</sub>
+      </td>
+      <td align="center" valign="bottom" width="30%">
+        <img src="docs/images/ui_app_card.webp" width="175" alt="NoCoverBar per-app settings card"><br>
+        <sub><b>Per-app card</b><br>All controls in one view</sub>
+      </td>
+      <td align="center" valign="bottom" width="30%">
+        <img src="docs/images/ui_per_orientation.webp" width="175" alt="NoCoverBar per-orientation mode settings"><br>
+        <sub><b>Per-orientation setup</b><br>0° / 90° / 180° / 270°</sub>
+      </td>
+    </tr>
+  </table>
+</div>
+
+---
+
+## Requirements
+
+- **Android 11+** (Android 12+ recommended for native display corner radius detection; tested on **Samsung Galaxy Z Flip 5**, Android 16 / One UI 8.0)
+- **LSPosed** (or any compatible Xposed manager such as Vector)
+
+---
+
+## Installation
+
+1. Download the latest APK from [GitHub Releases](https://github.com/rub1ssshhh/NoCoverBar/releases/latest) and install it.
+2. Open your **LSPosed** manager, enable **NoCoverBar**, and **check only the apps you want to customize**.
+   > **Important:** Do **not** select *System Framework* (`android`) or *SystemUI* — NoCoverBar works entirely inside individual apps and requires no reboot. Also avoid selecting banking or anti-tamper apps.
+3. Open **NoCoverBar**, tap an app, and pick your bar mode, auto-rotation, or `dp` width.
+4. **Force-stop** the target app (NoCoverBar will prompt you automatically after changes — using root if available, or opening App Info as a fallback) and launch it on the cover screen.
+
+---
+
+## FAQ & Notes
+
+<details>
+<summary><b>Will NoCoverBar affect my inner (main) display, DeX, or external monitors?</b></summary>
+
+No. Bar modes, 360° auto-rotation, and custom `dp` scaling apply strictly to built-in cover displays (`Display.TYPE_INTERNAL` with `displayId != 0`). When you unfold the phone or connect to DeX / HDMI, everything automatically uses stock behavior.
+</details>
+
+<details>
+<summary><b>Why is there still a top black bar at 180° when the phone is half-open (~60° Tent mode) on One UI?</b></summary>
+
+On Samsung One UI, the system itself enforces a top cutout crop (`66 px`) whenever the hinge is in **Tent mode (~60°)** and rotated to **180°** (cameras on top). Because NoCoverBar intentionally avoids patching `System Framework`, it cannot override that specific system restriction. When the phone is **fully folded**, all 4 orientations (including `180°`) work edge-to-edge cleanly.
+</details>
+
+<details>
+<summary><b>What if an app has fixed bottom buttons that slide under the camera lenses?</b></summary>
+
+Switch that app from *Remove bar* to **Black bar** mode (or use **Per orientation** to enable *Black bar* only on angles where the cameras interfere).
+</details>
+
+<details>
+<summary><b>Building from source & technical specification</b></summary>
 
 ```bash
 ./gradlew assembleDebug
 ```
 
-> Release signing reads an optional local `keystore.properties` file in the repository root and is not required for building debug APKs.
+For developers and advanced users, see [`docs/SPEC.md`](docs/SPEC.md) for the full internal specification.
+</details>
 
 ---
 
 ## License
 
 Released under the [MIT License](LICENSE).
-
----
-
-## Русская версия
-
-**NoCoverBar** — легковесный универсальный **LSPosed/Xposed-модуль** (Legacy API 82, `minSdk 30`, нативный Android UI без сторонних UI-библиотек) для внешнего экрана раскладушек формата Flip.
-
-Протестирован на **Samsung Galaxy Z Flip 5 (One UI 8 / Android 16)** и совместим с любыми встроенными внешними экранами благодаря динамическому расчёту `DisplayCutout` и строгому фильтру `Display.TYPE_INTERNAL` (`displayId != 0`). Основной экран, DeX, HDMI и виртуальные дисплеи не затрагиваются.
-
-### Режимы и возможности (`v1.2.0`)
-1. **Убрать полосу (по умолчанию)** — растягивает приложение на весь внешний экран под зону камер **без Immersive-режима** (жесты «Назад» и «Домой» срабатывают с первого свайпа, клавиатура IME не ломается). Полная поддержка всех 4 ориентаций (`0°` / `90°` / `180°` / `270°`): вырез `displayCutout` убирается на любой активной стороне вместе с нижней полосой. Дополнительно можно включить растягивание всплывающих меню/диалогов и защиту кнопок в полноэкранном режиме (видеоплееры `mpv` / `VLC`, игры, PDF в `WPS Office`).
-2. **Чёрная полоса (защита от камер / AMOLED)** — для игр и приложений, чей интерфейс уезжает под объективы: динамически ограничивает область контента по `DisplayCutout` и заливает вырез чистым `#000000` без поломки фона приложения, с мгновенным сбросом при раскрытии телефона. Скруглённые углы по системному `RoundedCorner` API **включены по умолчанию на Galaxy Z Flip 5 / 6 / 7 FE** и выключены на остальных устройствах (можно переключать вручную). Поддерживается корректный композитинг поверх `SurfaceView`/Vulkan-игр с первого кадра и полноэкранные вторичные окна (`Dialog`, оверлеи).
-3. **Системный** — отключает изменение полосы и выреза, оставляя только автоповорот и/или масштаб `dp`.
-4. **Настройка по ориентациям** — опциональный выбор режима (**Убрать полосу**, **Чёрная полоса**, **Системный**) отдельно для `0°`, `90°`, `180°` и `270°` с переключением на лету при повороте.
-
-### Автоповорот и масштаб
-- **Автоповорот (360°):** персональная разблокировка всех 4 ориентаций на внешнем экране на уровне App Scope (без системных хуков и перезагрузок), с автоматическим возвратом исходной ориентации при раскрытии на внутренний экран.
-- **Минимальная ширина (`dp`, `200–960`):** персональный масштаб плотности для нативных приложений и `CompatSandbox` (стабилен во всех 4 поворотах и режимах полосы) с чистым сбросом при раскрытии на основной экран.
-
-### Интерфейс и возможности
-- Обновлённая компактная карточка настроек приложения с общим переключателем паузы (сохраняет настройки) и подсказками `(i)` для режимов полосы.
-- Локализация **EN / RU / ZH-CN** с переключением языка прямо в настройках.
-- Быстрый диалог **Force Stop** после изменения параметров приложения (через root или с переходом в системные настройки приложения).
-
-### Установка и настройка
-1. Установите APK **NoCoverBar**.
-2. Активируйте модуль в **LSPosed / Vector** и отметьте в Scope **только нужные приложения**.
-3. При необходимости выберите режим в приложении **NoCoverBar** и выполните **Force Stop** целевого приложения.
-
-### Важные предупреждения
-- **Не добавляйте в Scope банковские приложения и софт с антитампером** — при внедрении Xposed они могут падать или блокировать запуск.
-- Для приложений с фиксированными нижними кнопками (соцсети, карты, мессенджеры без адаптации) режим **«Убрать полосу»** опустит кнопки под физические камеры — не добавляйте их в Scope или используйте режим **«Чёрная полоса»**.
-
-### Сборка из исходников
-```bash
-./gradlew assembleDebug
-```
