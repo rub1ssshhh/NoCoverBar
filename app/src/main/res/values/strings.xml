@@ -9,6 +9,7 @@
     <string name="clear_search">Clear</string>
     <string name="show_system_apps">Show system apps</string>
     <string name="empty_app_list">No matching apps found</string>
+    <string name="status_remove_bar">Remove bar</string>
     <string name="status_black_bar">Black bar</string>
     <string name="status_square_corners">Square corners</string>
     <string name="status_paused">Paused</string>
@@ -46,4 +47,22 @@
     <string name="action_yes">Yes</string>
     <string name="force_stop_success">Stopped %1$s</string>
     <string name="force_stop_fallback_toast">Root not granted — tap Force Stop manually</string>
+    <string name="pref_app_enabled_title">Active for this app</string>
+    <string name="hint_app_paused">Paused for this app. Your settings are preserved.</string>
+    <string name="mode_remove_bar">Remove bar</string>
+    <string name="mode_black_bar">Black bar</string>
+    <string name="mode_per_orientation">Per orientation</string>
+    <string name="mode_system_default">System default</string>
+    <string name="pref_auto_rotate_title">Auto-rotate (360°)</string>
+    <string name="pref_auto_rotate_desc">Allows rotation to all 4 orientations even while folded.</string>
+    <string name="status_per_orientation">Per orientation</string>
+    <string name="status_rounded_corners">Rounded corners</string>
+    <string name="cd_mode_info">Mode info</string>
+    <string name="desc_mode_remove_bar">Extends the app into the camera cutout area without Immersive mode — Back and Home gestures still work on the first swipe, and the keyboard stays intact. Not recommended for apps with fixed controls right against the camera edge.</string>
+    <string name="desc_mode_black_bar">Constrains app content to the system cutout safe area and fills the camera strip with pure black (#000000) for AMOLED protection. Ideal for games and apps whose UI overlaps the cameras.</string>
+    <string name="pref_smallest_width_title">Smallest width (dp)</string>
+    <string name="hint_smallest_width_auto">Auto</string>
+    <string name="cd_reset_smallest_width">Reset smallest width</string>
+    <string name="pref_smallest_width_desc">200–960 dp. Higher = smaller UI, lower = larger UI.</string>
+    <string name="pref_smallest_width_range_error">Enter a value between 200 and 960 dp.</string>
 </resources>

@@ -9,6 +9,7 @@
     <string name="clear_search">Очистить</string>
     <string name="show_system_apps">Показать системные</string>
     <string name="empty_app_list">Подходящие приложения не найдены</string>
+    <string name="status_remove_bar">Убрать полосу</string>
     <string name="status_black_bar">Чёрная полоса</string>
     <string name="status_square_corners">Прямые углы</string>
     <string name="status_paused">Пауза</string>
@@ -46,4 +47,22 @@
     <string name="action_yes">Да</string>
     <string name="force_stop_success">Остановлено: %1$s</string>
     <string name="force_stop_fallback_toast">Нет root-доступа — нажмите «Остановить» вручную</string>
+    <string name="pref_app_enabled_title">Активно для приложения</string>
+    <string name="hint_app_paused">Модуль на паузе для этого приложения. Ваши настройки сохранены.</string>
+    <string name="mode_remove_bar">Убрать полосу</string>
+    <string name="mode_black_bar">Чёрная полоса</string>
+    <string name="mode_per_orientation">Настройка по ориентациям</string>
+    <string name="mode_system_default">Системный</string>
+    <string name="pref_auto_rotate_title">Автоповорот (360°)</string>
+    <string name="pref_auto_rotate_desc">Разрешает смену ориентации во все стороны даже в сложенном виде.</string>
+    <string name="status_per_orientation">По ориентациям</string>
+    <string name="status_rounded_corners">Скругление</string>
+    <string name="cd_mode_info">Описание режима</string>
+    <string name="desc_mode_remove_bar">Растягивает окно на область камер без Immersive-режима — жесты «Назад» и «Домой» срабатывают с первого свайпа, клавиатура работает штатно. Не подходит для приложений с фиксированными кнопками у самого края камер.</string>
+    <string name="desc_mode_black_bar">Ограничивает интерфейс по системной зоне выреза камер и заливает полосу чистым чёрным (#000000) для защиты AMOLED. Подходит для игр и приложений, где элементы перекрываются камерами.</string>
+    <string name="pref_smallest_width_title">Минимальная ширина (dp)</string>
+    <string name="hint_smallest_width_auto">Авто</string>
+    <string name="cd_reset_smallest_width">Сбросить минимальную ширину</string>
+    <string name="pref_smallest_width_desc">200–960 dp. Больше — мельче интерфейс, меньше — крупнее.</string>
+    <string name="pref_smallest_width_range_error">Допустимый диапазон: 200–960 dp.</string>
 </resources>

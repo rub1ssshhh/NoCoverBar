@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
@@ -16,6 +17,8 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.text.Editable
+import android.text.InputFilter
+import android.text.InputType
 import android.text.TextUtils
 import android.text.TextWatcher
 import android.util.LruCache
@@ -28,6 +31,8 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
 import android.widget.BaseAdapter
 import android.widget.Button
 import android.widget.CheckBox
@@ -40,6 +45,7 @@ import android.widget.ProgressBar
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.ScrollView
+import android.widget.Spinner
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
@@ -485,211 +491,550 @@ class SettingsActivity : Activity() {
     }
 
     private fun showAppSettingsDialog(entry: AppEntry) {
+        val pkg = entry.packageName
         val currentPrefs = prefs
         val isWritable = currentPrefs != null
-        val initialConfig = PrefsContract.readAppConfig(currentPrefs, entry.packageName)
-        val config = initialConfig
+        val initialConfig = PrefsContract.readAppConfig(currentPrefs, pkg)
 
-        val scroll = ScrollView(this)
+        val scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = true
+            isScrollbarFadingEnabled = false
+            scrollBarStyle = View.SCROLLBARS_INSIDE_OVERLAY
+        }
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(12), dp(20), dp(8))
+            isFocusable = true
+            isFocusableInTouchMode = true
+            setPadding(dp(18), dp(10), dp(18), dp(10))
         }
         scroll.addView(container)
 
-        val pkgView = TextView(this).apply {
-            text = entry.packageName
-            setTextColor(secondaryTextColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setPadding(0, 0, 0, dp(10))
+        val headerLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(12), dp(18), dp(6))
         }
-        container.addView(pkgView)
+        val headerTitleView = TextView(this).apply {
+            text = entry.label
+            setTextColor(primaryTextColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            typeface = Typeface.DEFAULT_BOLD
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        val headerPkgView = TextView(this).apply {
+            text = pkg
+            setTextColor(secondaryTextColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.MIDDLE
+            setPadding(0, dp(2), 0, 0)
+        }
+        headerLayout.addView(headerTitleView)
+        headerLayout.addView(headerPkgView)
 
         if (!isWritable) {
             val notice = TextView(this).apply {
                 text = getString(R.string.read_only_notice)
                 setTextColor(disabledColor)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                setPadding(0, 0, 0, dp(10))
+                setPadding(0, 0, 0, dp(8))
             }
             container.addView(notice)
         }
 
-        // Mode selection block (RadioGroup + 3 RadioButtons with descriptions)
-        val modeHeader = TextView(this).apply {
-            text = getString(R.string.app_mode_section_title)
+        var dialogRef: AlertDialog? = null
+        fun updateResetButtonState() {
+            dialogRef?.getButton(AlertDialog.BUTTON_NEUTRAL)?.isEnabled =
+                isWritable && PrefsContract.hasCustomSettings(currentPrefs, pkg)
+        }
+
+        // Block 1: Main enabled switch (pause toggle)
+        val enabledSwitch = Switch(this).apply {
+            text = getString(R.string.pref_app_enabled_title)
             setTextColor(primaryTextColor)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setTypeface(typeface, Typeface.BOLD)
-            setPadding(0, dp(2), 0, dp(6))
+            switchPadding = dp(12)
+            isChecked = initialConfig.enabled
+            isEnabled = isWritable
+            setPadding(0, dp(4), 0, dp(4))
         }
-        container.addView(modeHeader)
-
-        val radioGroup = RadioGroup(this).apply {
-            orientation = RadioGroup.VERTICAL
-        }
-        val removeBarId = View.generateViewId()
-        val blackBarId = View.generateViewId()
-        val pausedId = View.generateViewId()
-
-        addModeRadioOption(
-            group = radioGroup,
-            id = removeBarId,
-            title = getString(R.string.mode_remove_bar_title),
-            description = getString(R.string.mode_remove_bar_desc),
-            enabled = isWritable
-        )
-        addModeRadioOption(
-            group = radioGroup,
-            id = blackBarId,
-            title = getString(R.string.mode_black_bar_title),
-            description = getString(R.string.mode_black_bar_desc),
-            enabled = isWritable
-        )
-        addModeRadioOption(
-            group = radioGroup,
-            id = pausedId,
-            title = getString(R.string.mode_paused_title),
-            description = getString(R.string.mode_paused_desc),
-            enabled = isWritable
-        )
-
-        val initialCheckedId = when (config.mode) {
-            PrefsContract.MODE_BLACK_BAR -> blackBarId
-            PrefsContract.MODE_PAUSED -> pausedId
-            else -> removeBarId
-        }
-        radioGroup.check(initialCheckedId)
         container.addView(
-            radioGroup,
+            enabledSwitch,
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
         )
 
-        var dialogRef: AlertDialog? = null
-        fun updateResetButtonState() {
-            dialogRef?.getButton(AlertDialog.BUTTON_NEUTRAL)?.isEnabled =
-                isWritable && PrefsContract.hasCustomSettings(currentPrefs, entry.packageName)
+        val pausedHintView = TextView(this).apply {
+            text = getString(R.string.hint_app_paused)
+            setTextColor(secondaryTextColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setPadding(0, dp(6), 0, dp(8))
         }
+        container.addView(pausedHintView)
 
-        // Section A: "Remove bar" options (visible only in MODE_REMOVE_BAR)
-        val removeBarOptionsContainer = LinearLayout(this).apply {
+        val activeBodyContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
-        removeBarOptionsContainer.addView(createSpacedDividerView(topDp = 4, bottomDp = 10))
-        val removeOptionsHeader = TextView(this).apply {
-            text = getString(R.string.remove_bar_options_title)
-            setTextColor(primaryTextColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(0, 0, 0, dp(6))
-        }
-        removeBarOptionsContainer.addView(removeOptionsHeader)
+        container.addView(activeBodyContainer)
 
-        val dialogsSwitch = addSwitchRow(
-            container = removeBarOptionsContainer,
-            title = getString(R.string.pref_dialogs_title),
-            description = getString(R.string.pref_dialogs_desc),
-            checked = config.allowDialogsInCutout,
-            enabled = isWritable
-        ) { isChecked ->
-            currentPrefs?.edit()
-                ?.putBoolean(PrefsContract.dialogsKey(entry.packageName), isChecked)
-                ?.apply()
-            applyFilterAndSort()
-            updateResetButtonState()
+        // Block 2: Mode selection (4 flat options with info buttons for Remove bar & Black bar)
+        activeBodyContainer.addView(createSpacedDividerView(topDp = 4, bottomDp = 8))
+
+        val modesContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
         }
 
-        val preserveFullscreenSwitch = addSwitchRow(
-            container = removeBarOptionsContainer,
-            title = getString(R.string.pref_preserve_fullscreen_title),
-            description = getString(R.string.pref_preserve_fullscreen_desc),
-            checked = config.preserveFullscreenCutout,
-            enabled = isWritable
-        ) { isChecked ->
-            currentPrefs?.edit()
-                ?.putBoolean(PrefsContract.preserveFullscreenKey(entry.packageName), isChecked)
-                ?.apply()
-            applyFilterAndSort()
-            updateResetButtonState()
+        fun createModeRadio(title: String): RadioButton {
+            return RadioButton(this).apply {
+                text = title
+                setTextColor(primaryTextColor)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                isEnabled = isWritable
+                setPadding(dp(6), dp(5), 0, dp(5))
+            }
         }
-        container.addView(removeBarOptionsContainer)
 
-        // Section B: "Black bar" options (visible only in MODE_BLACK_BAR)
+        fun createInfoIcon(titleRes: Int, descRes: Int): ImageView {
+            return ImageView(this).apply {
+                val pad = dp(8)
+                setPadding(pad, pad, pad, pad)
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
+                setImageResource(R.drawable.ic_info_outline)
+                imageTintList = ColorStateList.valueOf(secondaryTextColor)
+                contentDescription = getString(R.string.cd_mode_info)
+                isClickable = true
+                isFocusable = true
+                runCatching {
+                    val outValue = TypedValue()
+                    if (theme.resolveAttribute(
+                            android.R.attr.selectableItemBackgroundBorderless,
+                            outValue,
+                            true
+                        )
+                    ) {
+                        setBackgroundResource(outValue.resourceId)
+                    }
+                }
+                layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+                setOnClickListener { showModeInfoDialog(titleRes, descRes) }
+            }
+        }
+
+        fun addRadioWithInfo(titleRes: Int, descRes: Int): RadioButton {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val radio = createModeRadio(getString(titleRes)).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            row.addView(radio)
+            row.addView(createInfoIcon(titleRes, descRes))
+            modesContainer.addView(
+                row,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            )
+            return radio
+        }
+
+        val removeBarRadio = addRadioWithInfo(R.string.mode_remove_bar, R.string.desc_mode_remove_bar)
+        val blackBarRadio = addRadioWithInfo(R.string.mode_black_bar, R.string.desc_mode_black_bar)
+        val systemDefaultRadio = createModeRadio(getString(R.string.mode_system_default))
+        modesContainer.addView(
+            systemDefaultRadio,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+        val perOrientationRadio = createModeRadio(getString(R.string.mode_per_orientation))
+        modesContainer.addView(
+            perOrientationRadio,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+
+        fun updateRadioChecks(selectedRadio: RadioButton) {
+            removeBarRadio.isChecked = selectedRadio === removeBarRadio
+            blackBarRadio.isChecked = selectedRadio === blackBarRadio
+            systemDefaultRadio.isChecked = selectedRadio === systemDefaultRadio
+            perOrientationRadio.isChecked = selectedRadio === perOrientationRadio
+        }
+
+        val initialSelectedRadio = when {
+            initialConfig.perOrientationModes -> perOrientationRadio
+            initialConfig.mode == PrefsContract.MODE_BLACK_BAR -> blackBarRadio
+            initialConfig.mode == PrefsContract.MODE_PAUSED -> systemDefaultRadio
+            else -> removeBarRadio
+        }
+        updateRadioChecks(initialSelectedRadio)
+
+        activeBodyContainer.addView(
+            modesContainer,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+
+        // Per-orientation mode spinners directly under the 3rd RadioButton
+        val perOrientationContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(2), 0, dp(4))
+        }
+        val spinnerLabels = arrayOf(
+            getString(R.string.mode_remove_bar),
+            getString(R.string.mode_black_bar),
+            getString(R.string.mode_system_default)
+        )
+        val angleLabels = arrayOf("0°", "90°", "180°", "270°")
+        val rotSpinners = ArrayList<Spinner>(4)
+        var isSyncingSpinners = true
+
+        // Block 3: Contextual mode options
         val blackBarOptionsContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
-        blackBarOptionsContainer.addView(createSpacedDividerView(topDp = 4, bottomDp = 10))
-        val blackBarOptionsHeader = TextView(this).apply {
-            text = getString(R.string.section_black_bar_options)
-            setTextColor(primaryTextColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(0, 0, 0, dp(6))
-        }
-        blackBarOptionsContainer.addView(blackBarOptionsHeader)
-
+        blackBarOptionsContainer.addView(createSpacedDividerView(topDp = 4, bottomDp = 8))
         val roundedCornersSwitch = addSwitchRow(
             container = blackBarOptionsContainer,
             title = getString(R.string.pref_black_bar_rounded_corners_title),
             description = getString(R.string.pref_black_bar_rounded_corners_desc),
-            checked = config.blackBarRoundedCorners,
+            checked = initialConfig.blackBarRoundedCorners,
             enabled = isWritable
         ) { isChecked ->
             currentPrefs?.edit()
-                ?.putBoolean(PrefsContract.blackBarRoundedCornersKey(entry.packageName), isChecked)
+                ?.putBoolean(PrefsContract.blackBarRoundedCornersKey(pkg), isChecked)
                 ?.apply()
             applyFilterAndSort()
             updateResetButtonState()
         }
-        container.addView(blackBarOptionsContainer)
 
-        fun syncModeOptionSections(mode: Int) {
-            val isRemoveBar = mode == PrefsContract.MODE_REMOVE_BAR
-            val isBlackBar = mode == PrefsContract.MODE_BLACK_BAR
-            removeBarOptionsContainer.visibility = if (isRemoveBar) View.VISIBLE else View.GONE
-            dialogsSwitch.isEnabled = isWritable && isRemoveBar
-            preserveFullscreenSwitch.isEnabled = isWritable && isRemoveBar
-            blackBarOptionsContainer.visibility = if (isBlackBar) View.VISIBLE else View.GONE
-            roundedCornersSwitch.isEnabled = isWritable && isBlackBar
+        val removeBarOptionsContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
         }
-        syncModeOptionSections(config.mode)
-
-        radioGroup.setOnCheckedChangeListener { _, checkedId ->
-            val newMode = when (checkedId) {
-                blackBarId -> PrefsContract.MODE_BLACK_BAR
-                pausedId -> PrefsContract.MODE_PAUSED
-                else -> PrefsContract.MODE_REMOVE_BAR
-            }
+        removeBarOptionsContainer.addView(createSpacedDividerView(topDp = 4, bottomDp = 8))
+        val dialogsSwitch = addSwitchRow(
+            container = removeBarOptionsContainer,
+            title = getString(R.string.pref_dialogs_title),
+            description = getString(R.string.pref_dialogs_desc),
+            checked = initialConfig.allowDialogsInCutout,
+            enabled = isWritable
+        ) { isChecked ->
             currentPrefs?.edit()
-                ?.putInt(PrefsContract.modeKey(entry.packageName), newMode)
-                ?.remove(PrefsContract.legacyEnabledKey(entry.packageName))
-                ?.remove(PrefsContract.legacyBlackBarModeKey(entry.packageName))
-                ?.remove(PrefsContract.legacyKeepCutoutKey(entry.packageName))
+                ?.putBoolean(PrefsContract.dialogsKey(pkg), isChecked)
                 ?.apply()
-            syncModeOptionSections(newMode)
+            applyFilterAndSort()
+            updateResetButtonState()
+        }
+        val preserveFullscreenSwitch = addSwitchRow(
+            container = removeBarOptionsContainer,
+            title = getString(R.string.pref_preserve_fullscreen_title),
+            description = getString(R.string.pref_preserve_fullscreen_desc),
+            checked = initialConfig.preserveFullscreenCutout,
+            enabled = isWritable
+        ) { isChecked ->
+            currentPrefs?.edit()
+                ?.putBoolean(PrefsContract.preserveFullscreenKey(pkg), isChecked)
+                ?.apply()
             applyFilterAndSort()
             updateResetButtonState()
         }
 
-        // Force Stop reminder above buttons
-        container.addView(createSpacedDividerView(topDp = 2, bottomDp = 10))
-        val forceStopNotice = TextView(this).apply {
-            text = getString(R.string.force_stop_notice)
+        fun syncConfigUi(cfg: AppConfig) {
+            enabledSwitch.isChecked = cfg.enabled
+            activeBodyContainer.visibility = if (cfg.enabled) View.VISIBLE else View.GONE
+            pausedHintView.visibility = if (cfg.enabled) View.GONE else View.VISIBLE
+            perOrientationContainer.visibility =
+                if (cfg.perOrientationModes) View.VISIBLE else View.GONE
+
+            val showBlackBar = cfg.usesBlackBarInAnyOrientation()
+            val showRemoveBar = cfg.usesRemoveBarInAnyOrientation()
+            blackBarOptionsContainer.visibility = if (showBlackBar) View.VISIBLE else View.GONE
+            roundedCornersSwitch.isEnabled = isWritable && showBlackBar
+            removeBarOptionsContainer.visibility = if (showRemoveBar) View.VISIBLE else View.GONE
+            dialogsSwitch.isEnabled = isWritable && showRemoveBar
+            preserveFullscreenSwitch.isEnabled = isWritable && showRemoveBar
+            scroll.post { scroll.invalidate() }
+        }
+
+        for (rot in 0..3) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(2), 0, dp(2))
+            }
+            val labelView = TextView(this).apply {
+                text = angleLabels[rot]
+                setTextColor(primaryTextColor)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                setTypeface(typeface, Typeface.BOLD)
+                layoutParams = LinearLayout.LayoutParams(dp(40), ViewGroup.LayoutParams.WRAP_CONTENT)
+            }
+            val initialRotMode = when (rot) {
+                1 -> initialConfig.modeRot90
+                2 -> initialConfig.modeRot180
+                3 -> initialConfig.modeRot270
+                else -> initialConfig.modeRot0
+            }
+            val spinner = Spinner(this).apply {
+                adapter = createCompactSpinnerAdapter(spinnerLabels)
+                setSelection(initialRotMode.coerceIn(0, spinnerLabels.lastIndex))
+                minimumHeight = dp(36)
+                isEnabled = isWritable
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                    override fun onItemSelected(
+                        parent: AdapterView<*>?,
+                        view: View?,
+                        position: Int,
+                        id: Long
+                    ) {
+                        if (isSyncingSpinners || !isWritable || currentPrefs == null) return
+                        currentPrefs.edit()
+                            .putInt(PrefsContract.orientationModeKey(pkg, rot), position)
+                            .apply()
+                        syncConfigUi(PrefsContract.readAppConfig(currentPrefs, pkg))
+                        applyFilterAndSort()
+                        updateResetButtonState()
+                    }
+
+                    override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+                }
+            }
+            rotSpinners.add(spinner)
+            row.addView(labelView)
+            row.addView(spinner)
+            perOrientationContainer.addView(row)
+        }
+        isSyncingSpinners = false
+        activeBodyContainer.addView(perOrientationContainer)
+
+        activeBodyContainer.addView(blackBarOptionsContainer)
+        activeBodyContainer.addView(removeBarOptionsContainer)
+
+        // Block 4: Auto-rotate (360)
+        activeBodyContainer.addView(createSpacedDividerView(topDp = 4, bottomDp = 8))
+        addSwitchRow(
+            container = activeBodyContainer,
+            title = getString(R.string.pref_auto_rotate_title),
+            description = getString(R.string.pref_auto_rotate_desc),
+            checked = initialConfig.autoRotate,
+            enabled = isWritable
+        ) { isChecked ->
+            currentPrefs?.edit()
+                ?.putBoolean(PrefsContract.autoRotateKey(pkg), isChecked)
+                ?.apply()
+            applyFilterAndSort()
+            updateResetButtonState()
+        }
+
+        // Block 5: Smallest width (dp)
+        activeBodyContainer.addView(createSpacedDividerView(topDp = 4, bottomDp = 8))
+        val scaleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(8), 0, 0)
+        }
+        val scaleTitleView = TextView(this).apply {
+            text = getString(R.string.pref_smallest_width_title)
+            setTextColor(primaryTextColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val scaleEditText = EditText(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(72), ViewGroup.LayoutParams.WRAP_CONTENT)
+            minHeight = dp(36)
+            inputType = InputType.TYPE_CLASS_NUMBER
+            filters = arrayOf(InputFilter.LengthFilter(3))
+            isSingleLine = true
+            gravity = Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(primaryTextColor)
+            hint = getString(R.string.hint_smallest_width_auto)
+            isEnabled = isWritable
+            if (initialConfig.hasCustomSmallestWidth) {
+                setText(initialConfig.smallestWidthDp.toString())
+            }
+        }
+        val resetScaleButton = TextView(this).apply {
+            text = "\u2715"
+            contentDescription = getString(R.string.cd_reset_smallest_width)
+            setTextColor(secondaryTextColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            gravity = Gravity.CENTER
+            isClickable = isWritable
+            isFocusable = isWritable
+            isEnabled = isWritable
+            visibility = if (initialConfig.hasCustomSmallestWidth) View.VISIBLE else View.GONE
+            runCatching {
+                val outValue = TypedValue()
+                if (theme.resolveAttribute(
+                        android.R.attr.selectableItemBackgroundBorderless,
+                        outValue,
+                        true
+                    )
+                ) {
+                    setBackgroundResource(outValue.resourceId)
+                }
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
+        }
+        scaleRow.addView(scaleTitleView)
+        scaleRow.addView(scaleEditText)
+        scaleRow.addView(resetScaleButton)
+        activeBodyContainer.addView(
+            scaleRow,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+
+        val scaleHintView = TextView(this).apply {
+            text = getString(R.string.pref_smallest_width_desc)
             setTextColor(secondaryTextColor)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setPadding(0, dp(2), 0, dp(4))
         }
+        activeBodyContainer.addView(
+            scaleHintView,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+
+        resetScaleButton.setOnClickListener {
+            if (!isWritable) return@setOnClickListener
+            scaleEditText.setText("")
+        }
+
+        scaleEditText.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                val raw = s?.toString()?.trim().orEmpty()
+                if (raw.isEmpty()) {
+                    resetScaleButton.visibility = View.GONE
+                    scaleHintView.text = getString(R.string.pref_smallest_width_desc)
+                    scaleHintView.setTextColor(secondaryTextColor)
+                    if (isWritable) {
+                        currentPrefs?.edit()
+                            ?.remove(PrefsContract.smallestWidthDpKey(pkg))
+                            ?.apply()
+                        applyFilterAndSort()
+                        updateResetButtonState()
+                    }
+                    return
+                }
+                resetScaleButton.visibility = View.VISIBLE
+                val value = raw.toIntOrNull()
+                if (value != null &&
+                    value in PrefsContract.MIN_SMALLEST_WIDTH_DP..PrefsContract.MAX_SMALLEST_WIDTH_DP
+                ) {
+                    scaleHintView.text = getString(R.string.pref_smallest_width_desc)
+                    scaleHintView.setTextColor(secondaryTextColor)
+                    if (isWritable) {
+                        currentPrefs?.edit()
+                            ?.putInt(PrefsContract.smallestWidthDpKey(pkg), value)
+                            ?.apply()
+                        applyFilterAndSort()
+                        updateResetButtonState()
+                    }
+                } else {
+                    scaleHintView.text = getString(R.string.pref_smallest_width_range_error)
+                    scaleHintView.setTextColor(disabledColor)
+                }
+            }
+        })
+
+        syncConfigUi(initialConfig)
+
+        enabledSwitch.setOnCheckedChangeListener { _, isChecked ->
+            currentPrefs?.edit()
+                ?.putBoolean(PrefsContract.enabledKey(pkg), isChecked)
+                ?.apply()
+            syncConfigUi(PrefsContract.readAppConfig(currentPrefs, pkg))
+            applyFilterAndSort()
+            updateResetButtonState()
+        }
+
+        fun selectMode(selectedRadio: RadioButton) {
+            updateRadioChecks(selectedRadio)
+            if (!isWritable || currentPrefs == null) return
+            val currentCfg = PrefsContract.readAppConfig(currentPrefs, pkg)
+            val editor = currentPrefs.edit()
+                .putBoolean(PrefsContract.enabledKey(pkg), enabledSwitch.isChecked)
+            when {
+                selectedRadio === perOrientationRadio -> {
+                    editor.putBoolean(PrefsContract.perOrientationModesKey(pkg), true)
+                    isSyncingSpinners = true
+                    for (rot in 0..3) {
+                        val key = PrefsContract.orientationModeKey(pkg, rot)
+                        if (!currentPrefs.contains(key)) {
+                            editor.putInt(key, currentCfg.mode)
+                            rotSpinners[rot].setSelection(
+                                currentCfg.mode.coerceIn(0, spinnerLabels.lastIndex)
+                            )
+                        }
+                    }
+                    isSyncingSpinners = false
+                }
+                selectedRadio === systemDefaultRadio -> {
+                    editor
+                        .putBoolean(PrefsContract.perOrientationModesKey(pkg), false)
+                        .putInt(PrefsContract.modeKey(pkg), PrefsContract.MODE_PAUSED)
+                }
+                selectedRadio === blackBarRadio -> {
+                    editor
+                        .putBoolean(PrefsContract.perOrientationModesKey(pkg), false)
+                        .putInt(PrefsContract.modeKey(pkg), PrefsContract.MODE_BLACK_BAR)
+                }
+                else -> {
+                    editor
+                        .putBoolean(PrefsContract.perOrientationModesKey(pkg), false)
+                        .putInt(PrefsContract.modeKey(pkg), PrefsContract.MODE_REMOVE_BAR)
+                }
+            }
+            editor
+                .remove(PrefsContract.legacyBlackBarModeKey(pkg))
+                .remove(PrefsContract.legacyKeepCutoutKey(pkg))
+                .apply()
+            syncConfigUi(PrefsContract.readAppConfig(currentPrefs, pkg))
+            applyFilterAndSort()
+            updateResetButtonState()
+        }
+
+        removeBarRadio.setOnClickListener { selectMode(removeBarRadio) }
+        blackBarRadio.setOnClickListener { selectMode(blackBarRadio) }
+        systemDefaultRadio.setOnClickListener { selectMode(systemDefaultRadio) }
+        perOrientationRadio.setOnClickListener { selectMode(perOrientationRadio) }
+
+        // Force Stop reminder above buttons
+        container.addView(createSpacedDividerView(topDp = 2, bottomDp = 8))
+        val forceStopNotice = TextView(this).apply {
+            text = getString(R.string.force_stop_notice)
+            setTextColor(secondaryTextColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setPadding(0, dp(2), 0, dp(2))
+        }
         container.addView(forceStopNotice)
 
         val dialog = AlertDialog.Builder(this)
-            .setTitle(entry.label)
+            .setCustomTitle(headerLayout)
             .setView(scroll)
             .setPositiveButton(R.string.action_done) { _, _ ->
                 if (isWritable) {
-                    val updatedConfig = PrefsContract.readAppConfig(currentPrefs, entry.packageName)
+                    val updatedConfig = PrefsContract.readAppConfig(currentPrefs, pkg)
                     if (updatedConfig != initialConfig) {
                         showForceStopConfirmDialog(entry)
                     }
@@ -697,9 +1042,9 @@ class SettingsActivity : Activity() {
             }
             .setNeutralButton(R.string.action_reset_defaults) { _, _ ->
                 if (currentPrefs != null) {
-                    PrefsContract.clearAppSettings(currentPrefs.edit(), entry.packageName).apply()
+                    PrefsContract.clearAppSettings(currentPrefs.edit(), pkg).apply()
                     applyFilterAndSort()
-                    val updatedConfig = PrefsContract.readAppConfig(currentPrefs, entry.packageName)
+                    val updatedConfig = PrefsContract.readAppConfig(currentPrefs, pkg)
                     if (updatedConfig != initialConfig) {
                         showForceStopConfirmDialog(entry)
                     }
@@ -712,6 +1057,70 @@ class SettingsActivity : Activity() {
             updateResetButtonState()
         }
         dialog.show()
+        dialog.window?.clearFlags(
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
+        )
+        @Suppress("DEPRECATION")
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+
+        val availWidth = runCatching {
+            windowManager.currentWindowMetrics.bounds.width()
+        }.getOrElse { resources.displayMetrics.widthPixels }
+        val targetWidth = minOf(dp(320), (availWidth * 0.82f).toInt())
+        dialog.window?.setLayout(targetWidth, ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+
+    private fun showModeInfoDialog(titleRes: Int, descRes: Int) {
+        val messageView = TextView(this).apply {
+            text = getString(descRes)
+            setTextColor(primaryTextColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setPadding(dp(18), dp(12), dp(18), dp(8))
+        }
+        val infoDialog = AlertDialog.Builder(this)
+            .setTitle(titleRes)
+            .setView(messageView)
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+
+        val availWidth = runCatching {
+            windowManager.currentWindowMetrics.bounds.width()
+        }.getOrElse { resources.displayMetrics.widthPixels }
+        val targetWidth = minOf(dp(320), (availWidth * 0.82f).toInt())
+        infoDialog.window?.setLayout(targetWidth, ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+
+    private fun createCompactSpinnerAdapter(items: Array<String>): ArrayAdapter<String> {
+        return object : ArrayAdapter<String>(
+            this,
+            android.R.layout.simple_spinner_item,
+            items
+        ) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val tv = (convertView as? TextView) ?: TextView(this@SettingsActivity)
+                tv.text = getItem(position)
+                tv.setTextColor(primaryTextColor)
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                tv.setSingleLine(true)
+                tv.ellipsize = TextUtils.TruncateAt.END
+                tv.setPadding(dp(8), dp(6), dp(4), dp(6))
+                return tv
+            }
+
+            override fun getDropDownView(
+                position: Int,
+                convertView: View?,
+                parent: ViewGroup
+            ): View {
+                val tv = (convertView as? TextView) ?: TextView(this@SettingsActivity)
+                tv.text = getItem(position)
+                tv.setTextColor(primaryTextColor)
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                tv.setPadding(dp(14), dp(10), dp(14), dp(10))
+                return tv
+            }
+        }
     }
 
     private fun showForceStopConfirmDialog(entry: AppEntry) {
@@ -778,47 +1187,6 @@ class SettingsActivity : Activity() {
             Uri.fromParts("package", packageName, null)
         )
         runCatching { startActivity(intent) }
-    }
-
-    private fun addModeRadioOption(
-        group: RadioGroup,
-        id: Int,
-        title: String,
-        description: String,
-        enabled: Boolean
-    ): RadioButton {
-        val radioButton = RadioButton(this).apply {
-            this.id = id
-            text = title
-            setTextColor(primaryTextColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            isEnabled = enabled
-            setPadding(dp(8), dp(4), 0, dp(2))
-        }
-        val descView = TextView(this).apply {
-            text = description
-            setTextColor(secondaryTextColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setPadding(dp(34), 0, 0, dp(10))
-            if (enabled) {
-                setOnClickListener { group.check(id) }
-            }
-        }
-        group.addView(
-            radioButton,
-            RadioGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-        )
-        group.addView(
-            descView,
-            RadioGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-        )
-        return radioButton
     }
 
     private fun showGlobalSettingsDialog() {
@@ -969,7 +1337,7 @@ class SettingsActivity : Activity() {
         val switchView = Switch(this).apply {
             text = title
             setTextColor(primaryTextColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             switchPadding = dp(12)
             isChecked = checked
             isEnabled = enabled
@@ -980,7 +1348,7 @@ class SettingsActivity : Activity() {
             text = description
             setTextColor(secondaryTextColor)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setPadding(0, 0, 0, dp(12))
+            setPadding(0, 0, 0, dp(10))
         }
         container.addView(
             switchView,
@@ -1023,25 +1391,31 @@ class SettingsActivity : Activity() {
     }
 
     private fun formatStatus(config: AppConfig): Pair<String, Int> {
-        if (config.isBlackBarMode) {
-            val text = if (config.blackBarRoundedCorners) {
-                getString(R.string.status_black_bar)
-            } else {
-                "${getString(R.string.status_black_bar)} • ${getString(R.string.status_square_corners)}"
-            }
-            return text to accentColor
-        }
-        if (config.isPaused) {
+        if (!config.enabled) {
             return getString(R.string.status_paused) to disabledColor
         }
-        val parts = ArrayList<String>(2)
-        if (config.allowDialogsInCutout) {
-            parts.add(getString(R.string.status_dialogs_on))
+        val base = when {
+            config.perOrientationModes -> getString(R.string.status_per_orientation)
+            config.mode == PrefsContract.MODE_PAUSED -> getString(R.string.mode_system_default)
+            config.mode == PrefsContract.MODE_BLACK_BAR -> {
+                if (config.blackBarRoundedCorners != PrefsContract.DEFAULT_BLACK_BAR_ROUNDED_CORNERS) {
+                    val cornerRes = if (config.blackBarRoundedCorners) {
+                        R.string.status_rounded_corners
+                    } else {
+                        R.string.status_square_corners
+                    }
+                    "${getString(R.string.status_black_bar)} • ${getString(cornerRes)}"
+                } else {
+                    getString(R.string.status_black_bar)
+                }
+            }
+            else -> getString(R.string.status_remove_bar)
         }
-        if (!config.preserveFullscreenCutout) {
-            parts.add(getString(R.string.status_fullscreen_off))
+        var text = if (config.autoRotate) "$base • 360°" else base
+        if (config.enabled && config.hasCustomSmallestWidth) {
+            text = "$text • ${config.smallestWidthDp}dp"
         }
-        return parts.joinToString(" • ") to accentColor
+        return text to accentColor
     }
 
     private fun requestAppIcon(entry: AppEntry) {

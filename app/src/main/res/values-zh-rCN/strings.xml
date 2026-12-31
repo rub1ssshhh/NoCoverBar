@@ -9,6 +9,7 @@
     <string name="clear_search">清除</string>
     <string name="show_system_apps">显示系统应用</string>
     <string name="empty_app_list">未找到匹配的应用</string>
+    <string name="status_remove_bar">移除底栏</string>
     <string name="status_black_bar">黑边保护</string>
     <string name="status_square_corners">直角</string>
     <string name="status_paused">已暂停</string>
@@ -46,4 +47,22 @@
     <string name="action_yes">是</string>
     <string name="force_stop_success">已停止：%1$s</string>
     <string name="force_stop_fallback_toast">未授予 Root 权限 — 请手动点击「强行停止」</string>
+    <string name="pref_app_enabled_title">为此应用启用</string>
+    <string name="hint_app_paused">已为此应用暂停，您的设置已保留。</string>
+    <string name="mode_remove_bar">移除底栏</string>
+    <string name="mode_black_bar">黑边保护</string>
+    <string name="mode_per_orientation">按方向分别设置</string>
+    <string name="mode_system_default">系统默认</string>
+    <string name="pref_auto_rotate_title">自动旋转（360°）</string>
+    <string name="pref_auto_rotate_desc">即使在折叠状态下也允许切换全部 4 个方向。</string>
+    <string name="status_per_orientation">按方向</string>
+    <string name="status_rounded_corners">圆角</string>
+    <string name="cd_mode_info">模式说明</string>
+    <string name="desc_mode_remove_bar">无需沉浸模式即可将应用扩展至摄像头区域，返回和主页手势仍可一次滑动生效，输入法正常显示。不适合摄像头边缘有固定按钮的应用。</string>
+    <string name="desc_mode_black_bar">按系统挖孔安全区域限制应用内容，并用纯黑（#000000）填充摄像头区域以保护 AMOLED 屏幕。适合界面会被摄像头遮挡的游戏和应用。</string>
+    <string name="pref_smallest_width_title">最小宽度 (dp)</string>
+    <string name="hint_smallest_width_auto">自动</string>
+    <string name="cd_reset_smallest_width">重置最小宽度</string>
+    <string name="pref_smallest_width_desc">200–960 dp。数值越大界面越小，越小界面越大。</string>
+    <string name="pref_smallest_width_range_error">请输入 200 至 960 dp 之间的数值。</string>
 </resources>

@@ -7,7 +7,9 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.Region
+import android.util.DisplayMetrics
 import android.view.Display
+import android.view.Surface
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
@@ -48,16 +50,16 @@ class HookEntry : IXposedHookLoadPackage {
     private data class InsetsLogKey(
         val packageName: String,
         val action: String,
+        val rotation: Int,
         val navBottom: Int,
-        val cutoutBottom: Int,
-        val tappableBottom: Int,
+        val cutoutSummary: String,
         val isFullscreen: Boolean
     )
 
     private data class PopupLogKey(
         val packageName: String,
-        val fromBottom: Int,
-        val toBottom: Int
+        val fromRect: String,
+        val toRect: String
     )
 
     override fun handleLoadPackage(lpparam: LoadPackageParam) {
@@ -82,11 +84,17 @@ class HookEntry : IXposedHookLoadPackage {
         val config = refreshConfig(pkgName)
         debugLog(
             "Loaded in $pkgName (process=${lpparam.processName}, " +
-                "mode=${config.mode}, dialogs=${config.allowDialogsInCutout}, " +
+                "enabled=${config.enabled}, mode=${config.mode}, " +
+                "perOrient=${config.perOrientationModes}, " +
+                "rotModes=[${config.modeRot0},${config.modeRot90},${config.modeRot180},${config.modeRot270}], " +
+                "autoRotate=${config.autoRotate}, dialogs=${config.allowDialogsInCutout}, " +
                 "preserveFullscreen=${config.preserveFullscreenCutout}, " +
-                "roundedCorners=${config.blackBarRoundedCorners})"
+                "roundedCorners=${config.blackBarRoundedCorners}, " +
+                "swDp=${config.smallestWidthDp})"
         )
 
+        installScaleHooks(lpparam.classLoader)
+        installOrientationHooks()
         installWindowPolicyHooks()
         installDialogHooks()
         installPopupWindowHooks()
@@ -97,13 +105,144 @@ class HookEntry : IXposedHookLoadPackage {
         installTransparentRegionHooks(lpparam.classLoader)
     }
 
+    private fun installScaleHooks(classLoader: ClassLoader?) {
+        runCatching {
+            val resourcesManagerClass = XposedHelpers.findClass(
+                "android.app.ResourcesManager",
+                classLoader
+            )
+            val keyTrackerHook = object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    runCatching {
+                        val key = param.args.firstOrNull {
+                            it != null && it.javaClass.name.endsWith("ResourcesKey")
+                        }
+                        val prev = ScaleHelper.pushPendingResourcesKey(key)
+                        param.setObjectExtra("ncb_prev_disp", prev)
+                        param.setObjectExtra("ncb_res_key", key)
+                    }
+                }
+
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    runCatching {
+                        val prev = param.getObjectExtra("ncb_prev_disp") as? Int
+                        val key = param.getObjectExtra("ncb_res_key")
+                        ScaleHelper.popPendingResourcesKey(prev, key, param.result)
+                    }
+                }
+            }
+            XposedBridge.hookAllMethods(resourcesManagerClass, "createResourcesImpl", keyTrackerHook)
+            XposedBridge.hookAllMethods(
+                resourcesManagerClass,
+                "findOrCreateResourcesImplForKeyLocked",
+                keyTrackerHook
+            )
+        }
+
+        runCatching {
+            val resourcesImplClass = XposedHelpers.findClass(
+                "android.content.res.ResourcesImpl",
+                classLoader
+            )
+            XposedBridge.hookAllMethods(
+                resourcesImplClass,
+                "updateConfiguration",
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        runCatching {
+                            val config = currentConfig
+                            val configIdx = param.args.indexOfFirst { it is Configuration }
+                            val incoming = if (configIdx >= 0) {
+                                param.args[configIdx] as? Configuration
+                            } else {
+                                null
+                            }
+                            val scaled = ScaleHelper.onBeforeUpdateResourcesImpl(
+                                resourcesImpl = param.thisObject,
+                                incomingConfig = incoming,
+                                config = config,
+                                packageName = targetPackageName
+                            )
+                            if (scaled != null && configIdx >= 0) {
+                                param.args[configIdx] = scaled
+                            }
+                        }
+                    }
+
+                    override fun afterHookedMethod(param: MethodHookParam) {
+                        runCatching {
+                            ScaleHelper.onAfterUpdateResourcesImpl(
+                                resourcesImpl = param.thisObject,
+                                config = currentConfig
+                            )
+                        }
+                    }
+                }
+            )
+        }
+
+        runCatching {
+            val metricsHook = object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    runCatching {
+                        val display = param.thisObject as? Display ?: return
+                        val outMetrics = param.args.firstOrNull() as? DisplayMetrics ?: return
+                        ScaleHelper.onAfterDisplayGetMetrics(display, outMetrics, currentConfig)
+                    }
+                }
+            }
+            XposedHelpers.findAndHookMethod(
+                Display::class.java,
+                "getMetrics",
+                DisplayMetrics::class.java,
+                metricsHook
+            )
+            XposedHelpers.findAndHookMethod(
+                Display::class.java,
+                "getRealMetrics",
+                DisplayMetrics::class.java,
+                metricsHook
+            )
+        }
+    }
+
+    private fun installOrientationHooks() {
+        runCatching {
+            XposedHelpers.findAndHookMethod(
+                Activity::class.java,
+                "setRequestedOrientation",
+                Int::class.javaPrimitiveType,
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        runCatching {
+                            val activity = param.thisObject as? Activity ?: return
+                            val requested = param.args.firstOrNull() as? Int ?: return
+                            val config = currentConfig
+                            val display = resolveActivityDisplay(activity)
+                            val override = OrientationHelper.interceptRequestedOrientation(
+                                activity = activity,
+                                display = display,
+                                requestedOrientation = requested,
+                                config = config,
+                                debugLogs = config.debugLogs
+                            )
+                            if (override != null) {
+                                param.args[0] = override
+                            }
+                        }
+                    }
+                }
+            )
+        }
+    }
+
     private fun installWindowPolicyHooks() {
         val refreshAndApplyHook = object : XC_MethodHook() {
             override fun afterHookedMethod(param: MethodHookParam) {
                 val activity = param.thisObject as? Activity ?: return
                 runCatching {
                     refreshConfig(targetPackageName)
-                    applyWindowPolicy(activity)
+                    applyWindowPolicy(activity, allowRecreate = true)
                 }
             }
         }
@@ -111,12 +250,62 @@ class HookEntry : IXposedHookLoadPackage {
         val applyOnlyHook = object : XC_MethodHook() {
             override fun afterHookedMethod(param: MethodHookParam) {
                 val activity = param.thisObject as? Activity ?: return
-                runCatching { applyWindowPolicy(activity) }
+                runCatching { applyWindowPolicy(activity, allowRecreate = true) }
             }
         }
 
         runCatching {
-            XposedBridge.hookAllMethods(Activity::class.java, "onCreate", refreshAndApplyHook)
+            XposedBridge.hookAllMethods(
+                Activity::class.java,
+                "attach",
+                object : XC_MethodHook() {
+                    override fun afterHookedMethod(param: MethodHookParam) {
+                        val activity = param.thisObject as? Activity ?: return
+                        runCatching {
+                            val cfg = refreshConfig(targetPackageName)
+                            val display = resolveActivityDisplay(activity)
+                            ScaleHelper.syncActivityResources(
+                                activity,
+                                display,
+                                cfg,
+                                targetPackageName,
+                                allowRecreate = false
+                            )
+                        }
+                    }
+                }
+            )
+        }
+
+        runCatching {
+            XposedBridge.hookAllMethods(
+                Activity::class.java,
+                "onCreate",
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        val activity = param.thisObject as? Activity ?: return
+                        runCatching {
+                            val cfg = refreshConfig(targetPackageName)
+                            val display = resolveActivityDisplay(activity)
+                            ScaleHelper.syncActivityResources(
+                                activity,
+                                display,
+                                cfg,
+                                targetPackageName,
+                                allowRecreate = false
+                            )
+                        }
+                    }
+
+                    override fun afterHookedMethod(param: MethodHookParam) {
+                        val activity = param.thisObject as? Activity ?: return
+                        runCatching {
+                            refreshConfig(targetPackageName)
+                            applyWindowPolicy(activity, allowRecreate = false)
+                        }
+                    }
+                }
+            )
         }
         runCatching {
             XposedHelpers.findAndHookMethod(Activity::class.java, "onStart", applyOnlyHook)
@@ -129,7 +318,13 @@ class HookEntry : IXposedHookLoadPackage {
                 Activity::class.java,
                 "onWindowFocusChanged",
                 Boolean::class.javaPrimitiveType,
-                applyOnlyHook
+                object : XC_MethodHook() {
+                    override fun afterHookedMethod(param: MethodHookParam) {
+                        val activity = param.thisObject as? Activity ?: return
+                        val hasFocus = param.args.firstOrNull() as? Boolean == true
+                        runCatching { applyWindowPolicy(activity, allowRecreate = hasFocus) }
+                    }
+                }
             )
         }
         runCatching {
@@ -137,7 +332,28 @@ class HookEntry : IXposedHookLoadPackage {
                 Activity::class.java,
                 "onConfigurationChanged",
                 Configuration::class.java,
-                applyOnlyHook
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        val activity = param.thisObject as? Activity ?: return
+                        val newConfig = param.args.firstOrNull() as? Configuration ?: return
+                        runCatching {
+                            val cfg = refreshConfig(targetPackageName)
+                            val display = resolveActivityDisplay(activity)
+                            ScaleHelper.onActivityConfigurationChanged(
+                                activity = activity,
+                                newConfig = newConfig,
+                                display = display,
+                                config = cfg,
+                                packageName = targetPackageName
+                            )
+                        }
+                    }
+
+                    override fun afterHookedMethod(param: MethodHookParam) {
+                        val activity = param.thisObject as? Activity ?: return
+                        runCatching { applyWindowPolicy(activity, allowRecreate = true) }
+                    }
+                }
             )
         }
     }
@@ -225,10 +441,14 @@ class HookEntry : IXposedHookLoadPackage {
                 runCatching {
                     if ((popupMeasureDepth.get() ?: 0) <= 0) return
                     val config = currentConfig
-                    if (!config.isRemoveBarMode || !config.allowDialogsInCutout) return
+                    if (!config.allowDialogsInCutout) return
                     val view = param.thisObject as? View ?: return
+                    val display = resolveViewDisplay(view)
+                    if (resolveEffectiveMode(display, config) != PrefsContract.MODE_REMOVE_BAR) {
+                        return
+                    }
                     val outRect = param.args.firstOrNull() as? Rect ?: return
-                    expandRectForCoverPopup(view, outRect)
+                    expandRectForCoverPopup(view, display, outRect)
                 }
             }
         }
@@ -311,14 +531,16 @@ class HookEntry : IXposedHookLoadPackage {
                     override fun beforeHookedMethod(param: MethodHookParam) {
                         runCatching {
                             val config = currentConfig
-                            if (config.isPaused) return
                             val window = param.thisObject as? Window ?: return
                             val attrs = param.args.firstOrNull() as? WindowManager.LayoutParams
                                 ?: return
                             val display = resolveDisplay(window)
                             if (!BlackBarHelper.isInternalCoverDisplay(display)) return
 
-                            if (config.isBlackBarMode) {
+                            val effectiveMode = resolveEffectiveMode(display, config)
+                            if (effectiveMode == PrefsContract.MODE_PAUSED) return
+
+                            if (effectiveMode == PrefsContract.MODE_BLACK_BAR) {
                                 if (!isBlackBarTargetWindow(window, attrs)) return
                                 val beforeMode = attrs.layoutInDisplayCutoutMode
                                 val beforeFlags = attrs.flags
@@ -369,12 +591,13 @@ class HookEntry : IXposedHookLoadPackage {
                     override fun beforeHookedMethod(param: MethodHookParam) {
                         runCatching {
                             val config = currentConfig
-                            if (!config.isBlackBarMode) return
                             val window = param.thisObject as? Window ?: return
-                            if (!isBlackBarTargetWindow(window)) return
-                            if (!BlackBarHelper.isInternalCoverDisplay(resolveDisplay(window))) {
+                            val display = resolveDisplay(window)
+                            if (!BlackBarHelper.isInternalCoverDisplay(display)) return
+                            if (resolveEffectiveMode(display, config) != PrefsContract.MODE_BLACK_BAR) {
                                 return
                             }
+                            if (!isBlackBarTargetWindow(window)) return
                             val flags = param.args.getOrNull(0) as? Int ?: return
                             if ((flags and WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS) != 0) {
                                 param.args[0] =
@@ -400,12 +623,14 @@ class HookEntry : IXposedHookLoadPackage {
                     override fun beforeHookedMethod(param: MethodHookParam) {
                         runCatching {
                             val config = currentConfig
-                            if (config.isPaused) return
                             val window = param.thisObject as? Window ?: return
-                            if (!BlackBarHelper.isInternalCoverDisplay(resolveDisplay(window))) {
-                                return
-                            }
-                            if (config.isBlackBarMode) {
+                            val display = resolveDisplay(window)
+                            if (!BlackBarHelper.isInternalCoverDisplay(display)) return
+
+                            val effectiveMode = resolveEffectiveMode(display, config)
+                            if (effectiveMode == PrefsContract.MODE_PAUSED) return
+
+                            if (effectiveMode == PrefsContract.MODE_BLACK_BAR) {
                                 if (!isBlackBarTargetWindow(window)) return
                                 if (param.args.isNotEmpty()) {
                                     param.args[0] = Color.BLACK
@@ -434,14 +659,16 @@ class HookEntry : IXposedHookLoadPackage {
                 override fun beforeHookedMethod(param: MethodHookParam) {
                     runCatching {
                         val config = currentConfig
-                        if (config.isPaused) return
                         val view = param.args.getOrNull(0) as? View ?: return
                         val params = param.args.getOrNull(1) as? WindowManager.LayoutParams
                             ?: return
                         val display = resolveWindowManagerDisplay(param.thisObject, view)
                         if (!BlackBarHelper.isInternalCoverDisplay(display)) return
 
-                        if (config.isBlackBarMode) {
+                        val effectiveMode = resolveEffectiveMode(display, config)
+                        if (effectiveMode == PrefsContract.MODE_PAUSED) return
+
+                        if (effectiveMode == PrefsContract.MODE_BLACK_BAR) {
                             enforceBlackBarLayoutParams(
                                 source = "WindowManagerImpl",
                                 view = view,
@@ -465,13 +692,18 @@ class HookEntry : IXposedHookLoadPackage {
                 override fun afterHookedMethod(param: MethodHookParam) {
                     runCatching {
                         val config = currentConfig
-                        if (!config.isBlackBarMode) return
                         val view = param.args.getOrNull(0) as? View ?: return
                         val params = param.args.getOrNull(1) as? WindowManager.LayoutParams
                             ?: return
                         if (!isBlackBarOverlayWindowType(params.type)) return
                         val display = resolveWindowManagerDisplay(param.thisObject, view)
                         if (!BlackBarHelper.isInternalCoverDisplay(display)) return
+                        if (resolveEffectiveMode(display, config) != PrefsContract.MODE_BLACK_BAR) {
+                            if (BlackBarHelper.isRegisteredDecorView(view)) {
+                                BlackBarHelper.restoreForDecorView(view)
+                            }
+                            return
+                        }
 
                         BlackBarHelper.attachRootView(
                             rootView = view,
@@ -510,12 +742,14 @@ class HookEntry : IXposedHookLoadPackage {
                 override fun beforeHookedMethod(param: MethodHookParam) {
                     runCatching {
                         val config = currentConfig
-                        if (!config.isBlackBarMode) return
                         val view = param.args.getOrNull(0) as? View ?: return
                         val params = param.args.getOrNull(1) as? WindowManager.LayoutParams
                             ?: return
                         val display = (param.args.getOrNull(2) as? Display)
                             ?: resolveViewDisplay(view)
+                        if (resolveEffectiveMode(display, config) != PrefsContract.MODE_BLACK_BAR) {
+                            return
+                        }
                         enforceBlackBarLayoutParams(
                             source = "WindowManagerGlobal.addView",
                             view = view,
@@ -530,11 +764,13 @@ class HookEntry : IXposedHookLoadPackage {
                 override fun beforeHookedMethod(param: MethodHookParam) {
                     runCatching {
                         val config = currentConfig
-                        if (!config.isBlackBarMode) return
                         val view = param.args.getOrNull(0) as? View ?: return
                         val params = param.args.getOrNull(1) as? WindowManager.LayoutParams
                             ?: return
                         val display = resolveViewDisplay(view)
+                        if (resolveEffectiveMode(display, config) != PrefsContract.MODE_BLACK_BAR) {
+                            return
+                        }
                         enforceBlackBarLayoutParams(
                             source = "WindowManagerGlobal.updateViewLayout",
                             view = view,
@@ -562,11 +798,13 @@ class HookEntry : IXposedHookLoadPackage {
                     override fun beforeHookedMethod(param: MethodHookParam) {
                         runCatching {
                             val config = currentConfig
-                            if (!config.isBlackBarMode) return
                             val view = param.args.getOrNull(0) as? View ?: return
                             val attrs = param.args.getOrNull(1) as? WindowManager.LayoutParams
                                 ?: return
                             val display = resolveViewRootDisplay(param.thisObject, view)
+                            if (resolveEffectiveMode(display, config) != PrefsContract.MODE_BLACK_BAR) {
+                                return
+                            }
                             enforceBlackBarLayoutParams(
                                 source = "ViewRootImpl.setView",
                                 view = view,
@@ -591,18 +829,24 @@ class HookEntry : IXposedHookLoadPackage {
                             val rootView =
                                 XposedHelpers.getObjectField(param.thisObject, "mView") as? View
                                     ?: return
-                            if (config.isPaused) {
+                            val display = resolveViewRootDisplay(param.thisObject, rootView)
+                            val effectiveMode = resolveEffectiveMode(display, config)
+
+                            if (effectiveMode != PrefsContract.MODE_BLACK_BAR) {
                                 if (BlackBarHelper.isRegisteredDecorView(rootView)) {
                                     BlackBarHelper.restoreForDecorView(rootView)
-                                    restoreWindowByDecorView(rootView)
+                                    if (effectiveMode == PrefsContract.MODE_PAUSED ||
+                                        !BlackBarHelper.isInternalCoverDisplay(display)
+                                    ) {
+                                        restoreWindowByDecorView(rootView)
+                                    }
                                 }
                                 return
                             }
-                            if (!config.isBlackBarMode) return
+
                             if (!isBlackBarDecorView(rootView)) return
                             val widthSpec = param.args.getOrNull(0) as? Int ?: return
                             val heightSpec = param.args.getOrNull(1) as? Int ?: return
-                            val display = resolveViewRootDisplay(param.thisObject, rootView)
                             BlackBarHelper.onBeforePerformMeasure(
                                 rootView = rootView,
                                 display = display,
@@ -632,8 +876,10 @@ class HookEntry : IXposedHookLoadPackage {
                             if (view.parent is View) return
                             val config = currentConfig
                             val insets = param.args.firstOrNull() as? WindowInsets ?: return
+                            val display = resolveViewDisplay(view)
+                            val effectiveMode = resolveEffectiveMode(display, config)
 
-                            if (config.isPaused) {
+                            if (effectiveMode == PrefsContract.MODE_PAUSED) {
                                 if (BlackBarHelper.isRegisteredDecorView(view)) {
                                     BlackBarHelper.restoreForDecorView(view)
                                     restoreWindowByDecorView(view)
@@ -641,7 +887,7 @@ class HookEntry : IXposedHookLoadPackage {
                                 return
                             }
 
-                            if (config.isBlackBarMode) {
+                            if (effectiveMode == PrefsContract.MODE_BLACK_BAR) {
                                 if (isBlackBarDecorView(view)) {
                                     val adjusted = BlackBarHelper.onDecorDispatchApplyInsets(
                                         decorView = view,
@@ -657,8 +903,12 @@ class HookEntry : IXposedHookLoadPackage {
                                 return
                             }
 
+                            if (BlackBarHelper.isRegisteredDecorView(view)) {
+                                BlackBarHelper.restoreForDecorView(view)
+                            }
                             val sanitized = sanitizeIfCoverView(
                                 view = view,
+                                display = display,
                                 insets = insets,
                                 source = "dispatchApplyWindowInsets"
                             )
@@ -672,7 +922,8 @@ class HookEntry : IXposedHookLoadPackage {
                         runCatching {
                             val view = param.thisObject as? View ?: return
                             val config = currentConfig
-                            if (config.isBlackBarMode) {
+                            val display = resolveViewDisplay(view)
+                            if (resolveEffectiveMode(display, config) == PrefsContract.MODE_BLACK_BAR) {
                                 BlackBarHelper.enforcePaddingAfterDispatch(
                                     view = view,
                                     onLeftCoverDisplay = { decor -> restoreWindowByDecorView(decor) }
@@ -693,10 +944,13 @@ class HookEntry : IXposedHookLoadPackage {
                         runCatching {
                             val view = param.thisObject as? View ?: return
                             val config = currentConfig
-                            if (config.isPaused) return
                             val result = param.result as? WindowInsets ?: return
+                            val display = resolveViewDisplay(view)
+                            val effectiveMode = resolveEffectiveMode(display, config)
 
-                            if (config.isBlackBarMode) {
+                            if (effectiveMode == PrefsContract.MODE_PAUSED) return
+
+                            if (effectiveMode == PrefsContract.MODE_BLACK_BAR) {
                                 val adjusted = BlackBarHelper.maybeAdjustRootWindowInsets(
                                     view = view,
                                     insets = result,
@@ -710,6 +964,7 @@ class HookEntry : IXposedHookLoadPackage {
 
                             val sanitized = sanitizeIfCoverView(
                                 view = view,
+                                display = display,
                                 insets = result,
                                 source = "getRootWindowInsets"
                             )
@@ -728,9 +983,12 @@ class HookEntry : IXposedHookLoadPackage {
             override fun afterHookedMethod(param: MethodHookParam) {
                 runCatching {
                     val config = currentConfig
-                    if (!config.isBlackBarMode) return
                     val view = param.thisObject as? View ?: return
                     if (view.parent is View) return
+                    val display = resolveViewDisplay(view)
+                    if (resolveEffectiveMode(display, config) != PrefsContract.MODE_BLACK_BAR) {
+                        return
+                    }
                     val region = param.args.firstOrNull() as? Region ?: return
                     BlackBarHelper.excludeOverlayFromTransparentRegion(view, region)
                 }
@@ -761,13 +1019,31 @@ class HookEntry : IXposedHookLoadPackage {
     }
 
     @Suppress("DEPRECATION")
-    private fun applyWindowPolicy(activity: Activity) {
+    private fun applyWindowPolicy(activity: Activity, allowRecreate: Boolean = true) {
         val window = activity.window ?: return
         val config = currentConfig
         val display = resolveActivityDisplay(activity)
         val displayId = display?.displayId ?: Display.DEFAULT_DISPLAY
 
-        if (config.isPaused || !BlackBarHelper.isInternalCoverDisplay(display)) {
+        ScaleHelper.syncActivityResources(
+            activity = activity,
+            display = display,
+            config = config,
+            packageName = targetPackageName,
+            allowRecreate = allowRecreate
+        )
+
+        if (!config.enabled || !BlackBarHelper.isInternalCoverDisplay(display)) {
+            OrientationHelper.restoreOrientation(activity, display, config.debugLogs)
+            restoreWindowState(activity, window, displayId)
+            return
+        }
+
+        // Apply per-app cover orientation (kept active even if a specific rotation uses MODE_PAUSED)
+        OrientationHelper.applyOrientationPolicy(activity, display, config, config.debugLogs)
+
+        val effectiveMode = resolveEffectiveMode(display, config)
+        if (effectiveMode == PrefsContract.MODE_PAUSED) {
             restoreWindowState(activity, window, displayId)
             return
         }
@@ -779,21 +1055,23 @@ class HookEntry : IXposedHookLoadPackage {
             }
         }
 
-        if (config.isBlackBarMode) {
+        if (effectiveMode == PrefsContract.MODE_BLACK_BAR) {
             applyBlackBarWindowPolicy(activity, window, display!!, config)
             return
         }
 
-        // Switching from Black Bar mode back to Remove Bar mode on cover screen
+        // Remove Bar mode on cover screen
         BlackBarHelper.restoreForDecorView(decorView)
         restoreNoLimitsFlag(window)
 
+        val rotation = runCatching { display!!.rotation }.getOrDefault(Surface.ROTATION_0)
+        val logKey = (displayId shl 3) or (rotation and 0x7)
         val shouldLog = synchronized(savedWindowStates) {
             saveInitialWindowStateLocked(window)
             if (decorView != null) {
-                val prevDisplay = lastLoggedWindowDisplay[window]
-                lastLoggedWindowDisplay[window] = displayId
-                prevDisplay != displayId
+                val prevKey = lastLoggedWindowKey[window]
+                lastLoggedWindowKey[window] = logKey
+                prevKey != logKey
             } else {
                 false
             }
@@ -819,7 +1097,7 @@ class HookEntry : IXposedHookLoadPackage {
         if (shouldLog) {
             debugLog(
                 "WindowPolicy applied: pkg=${activity.packageName}, " +
-                    "activity=${activity.javaClass.simpleName}, displayId=$displayId"
+                    "activity=${activity.javaClass.simpleName}, displayId=$displayId, rot=$rotation"
             )
         }
     }
@@ -832,10 +1110,11 @@ class HookEntry : IXposedHookLoadPackage {
         config: AppConfig
     ) {
         val decorView = window.peekDecorView()
+        val rotation = runCatching { display.rotation }.getOrDefault(Surface.ROTATION_0)
         synchronized(savedWindowStates) {
             saveInitialWindowStateLocked(window)
             if (decorView != null) {
-                lastLoggedWindowDisplay[window] = display.displayId
+                lastLoggedWindowKey[window] = (display.displayId shl 3) or (rotation and 0x7)
             }
         }
 
@@ -924,7 +1203,7 @@ class HookEntry : IXposedHookLoadPackage {
     @Suppress("DEPRECATION")
     private fun restoreWindowOnly(window: Window, decorView: View?) {
         val saved = synchronized(savedWindowStates) {
-            lastLoggedWindowDisplay.remove(window)
+            lastLoggedWindowKey.remove(window)
             savedWindowStates.remove(window)
         } ?: return
 
@@ -964,14 +1243,22 @@ class HookEntry : IXposedHookLoadPackage {
         val config = currentConfig
         val display = resolveDialogDisplay(dialog, window)
 
-        if (config.isPaused || !BlackBarHelper.isInternalCoverDisplay(display)) {
+        ScaleHelper.syncContextResources(dialog.context, display, config, targetPackageName)
+
+        if (!BlackBarHelper.isInternalCoverDisplay(display)) {
+            restoreDialogWindowState(window)
+            return
+        }
+
+        val effectiveMode = resolveEffectiveMode(display, config)
+        if (effectiveMode == PrefsContract.MODE_PAUSED) {
             restoreDialogWindowState(window)
             return
         }
 
         val decorView = window.peekDecorView()
 
-        if (config.isBlackBarMode) {
+        if (effectiveMode == PrefsContract.MODE_BLACK_BAR) {
             if (decorView != null) {
                 synchronized(decorToWindow) {
                     decorToWindow[decorView] = WeakReference(window)
@@ -1032,7 +1319,7 @@ class HookEntry : IXposedHookLoadPackage {
             return
         }
 
-        // Switching from Black Bar mode back to Remove Bar mode on cover screen
+        // Remove Bar mode for dialogs
         BlackBarHelper.restoreForDecorView(decorView)
 
         if (!config.allowDialogsInCutout) {
@@ -1134,21 +1421,43 @@ class HookEntry : IXposedHookLoadPackage {
         }
     }
 
-    private fun expandRectForCoverPopup(view: View, outRect: Rect) {
-        val display = resolveViewDisplay(view)
+    private fun expandRectForCoverPopup(view: View, display: Display?, outRect: Rect) {
         if (!BlackBarHelper.isInternalCoverDisplay(display)) return
 
         val rootView = view.rootView
+        val rootWidth = rootView.width
         val rootHeight = rootView.height
-        if (rootHeight <= outRect.bottom) return
+        if (rootWidth <= 0 || rootHeight <= 0) return
 
         val rootInsets = runCatching { rootView.rootWindowInsets }.getOrNull()
         val imeBottom = rootInsets?.getInsets(WindowInsets.Type.ime())?.bottom ?: 0
-        if (imeBottom > 0) return
+        val cut = rootInsets?.displayCutout
 
-        val prevBottom = outRect.bottom
-        outRect.bottom = rootHeight
-        logPopupExpandedIfChanged(targetPackageName, prevBottom, rootHeight)
+        val prev = Rect(outRect)
+        if (cut != null && cut.safeInsetLeft > 0 && outRect.left > 0) {
+            outRect.left = (outRect.left - cut.safeInsetLeft).coerceAtLeast(0)
+        }
+        if (cut != null && cut.safeInsetTop > 0 && outRect.top > 0) {
+            outRect.top = (outRect.top - cut.safeInsetTop).coerceAtLeast(0)
+        }
+        if (cut != null && cut.safeInsetRight > 0 && outRect.right < rootWidth) {
+            outRect.right = (outRect.right + cut.safeInsetRight).coerceAtMost(rootWidth)
+        }
+        if (imeBottom == 0 && rootHeight > outRect.bottom) {
+            outRect.bottom = rootHeight
+        }
+
+        if (outRect != prev) {
+            logPopupExpandedIfChanged(targetPackageName, prev.toShortString(), outRect.toShortString())
+        }
+    }
+
+    private fun resolveEffectiveMode(display: Display?, config: AppConfig): Int {
+        if (!config.enabled) return PrefsContract.MODE_PAUSED
+        if (!config.perOrientationModes) return config.mode
+        val rotation = runCatching { display?.rotation ?: Surface.ROTATION_0 }
+            .getOrDefault(Surface.ROTATION_0)
+        return config.effectiveModeForRotation(rotation)
     }
 
     private fun markControllerHidNavBar(controller: Any?) {
@@ -1256,7 +1565,7 @@ class HookEntry : IXposedHookLoadPackage {
     }
 
     private fun resolveActivityDisplay(activity: Activity): Display? = runCatching {
-        activity.display ?: activity.window?.peekDecorView()?.display
+        activity.display ?: activity.baseContext?.display ?: activity.window?.peekDecorView()?.display
     }.getOrNull()
 
     private fun resolveDialogDisplay(dialog: Dialog, window: Window): Display? = runCatching {
@@ -1293,14 +1602,13 @@ class HookEntry : IXposedHookLoadPackage {
 
     private fun sanitizeIfCoverView(
         view: View,
+        display: Display?,
         insets: WindowInsets,
         source: String
     ): WindowInsets {
         val config = currentConfig
-        if (!config.isRemoveBarMode) return insets
-
-        val display = resolveViewDisplay(view)
         if (!BlackBarHelper.isInternalCoverDisplay(display)) return insets
+        if (resolveEffectiveMode(display, config) != PrefsContract.MODE_REMOVE_BAR) return insets
 
         val winType = runCatching {
             (view.rootView.layoutParams as? WindowManager.LayoutParams)?.type
@@ -1313,13 +1621,18 @@ class HookEntry : IXposedHookLoadPackage {
         }
 
         val navBottom = insets.getInsets(WindowInsets.Type.navigationBars()).bottom
-        val cutoutBottom = insets.getInsets(WindowInsets.Type.displayCutout()).bottom
-        val safeCutoutBottom = insets.displayCutout?.safeInsetBottom ?: 0
-        val effectiveCutoutBottom = maxOf(cutoutBottom, safeCutoutBottom)
-        val tappableBottom = insets.getInsets(WindowInsets.Type.tappableElement()).bottom
+        val cutInsets = insets.getInsets(WindowInsets.Type.displayCutout())
+        val safeCut = insets.displayCutout
+        val cutL = maxOf(cutInsets.left, safeCut?.safeInsetLeft ?: 0)
+        val cutT = maxOf(cutInsets.top, safeCut?.safeInsetTop ?: 0)
+        val cutR = maxOf(cutInsets.right, safeCut?.safeInsetRight ?: 0)
+        val cutB = maxOf(cutInsets.bottom, safeCut?.safeInsetBottom ?: 0)
+        val cutoutSummary = "$cutL,$cutT,$cutR,$cutB"
+        val rotation = runCatching { display?.rotation ?: Surface.ROTATION_0 }
+            .getOrDefault(Surface.ROTATION_0)
         val isFullscreen = isActiveFullscreenWindow(view, navBottom)
 
-        val sanitized = InsetsSanitizer.stripBottomCoverInsets(
+        val sanitized = InsetsSanitizer.stripCoverInsets(
             insets = insets,
             preserveFullscreenCutout = config.preserveFullscreenCutout,
             isFullscreenWindow = isFullscreen
@@ -1329,22 +1642,22 @@ class HookEntry : IXposedHookLoadPackage {
                 packageName = targetPackageName,
                 action = "Stripped",
                 source = source,
+                rotation = rotation,
                 navBottom = navBottom,
-                cutoutBottom = effectiveCutoutBottom,
-                tappableBottom = tappableBottom,
+                cutoutSummary = cutoutSummary,
                 isFullscreen = isFullscreen
             )
         } else if (config.preserveFullscreenCutout &&
             isFullscreen &&
-            (navBottom > 0 || effectiveCutoutBottom > 0 || tappableBottom > 0)
+            (navBottom > 0 || cutL > 0 || cutT > 0 || cutR > 0 || cutB > 0)
         ) {
             logInsetsActionIfChanged(
                 packageName = targetPackageName,
                 action = "Preserved fullscreen",
                 source = source,
+                rotation = rotation,
                 navBottom = navBottom,
-                cutoutBottom = effectiveCutoutBottom,
-                tappableBottom = tappableBottom,
+                cutoutSummary = cutoutSummary,
                 isFullscreen = isFullscreen
             )
         }
@@ -1379,35 +1692,34 @@ class HookEntry : IXposedHookLoadPackage {
         packageName: String,
         action: String,
         source: String,
+        rotation: Int,
         navBottom: Int,
-        cutoutBottom: Int,
-        tappableBottom: Int,
+        cutoutSummary: String,
         isFullscreen: Boolean
     ) {
         if (!currentConfig.debugLogs) return
         val key = InsetsLogKey(
             packageName = packageName,
             action = action,
+            rotation = rotation,
             navBottom = navBottom,
-            cutoutBottom = cutoutBottom,
-            tappableBottom = tappableBottom,
+            cutoutSummary = cutoutSummary,
             isFullscreen = isFullscreen
         )
         if (lastInsetsLogKey == key) return
         lastInsetsLogKey = key
         debugLog(
-            "$action ($source): pkg=$packageName, navBottom=$navBottom, " +
-                "cutoutBottom=$cutoutBottom, tappableBottom=$tappableBottom, " +
-                "fullscreen=$isFullscreen"
+            "$action ($source): pkg=$packageName, rot=$rotation, navBottom=$navBottom, " +
+                "cutout=($cutoutSummary), fullscreen=$isFullscreen"
         )
     }
 
-    private fun logPopupExpandedIfChanged(packageName: String, fromBottom: Int, toBottom: Int) {
+    private fun logPopupExpandedIfChanged(packageName: String, fromRect: String, toRect: String) {
         if (!currentConfig.debugLogs) return
-        val key = PopupLogKey(packageName, fromBottom, toBottom)
+        val key = PopupLogKey(packageName, fromRect, toRect)
         if (lastPopupLogKey == key) return
         lastPopupLogKey = key
-        debugLog("Expanded popup displayFrame: pkg=$packageName, bottom=$fromBottom->$toBottom")
+        debugLog("Expanded popup displayFrame: pkg=$packageName, $fromRect->$toRect")
     }
 
     private fun debugLog(message: String) {
@@ -1429,7 +1741,7 @@ class HookEntry : IXposedHookLoadPackage {
         private val navBarHiddenControllers = WeakHashMap<Any, Boolean>()
         private val savedWindowStates = WeakHashMap<Window, SavedWindowState>()
         private val savedDialogWindowStates = WeakHashMap<Window, SavedDialogWindowState>()
-        private val lastLoggedWindowDisplay = WeakHashMap<Window, Int>()
+        private val lastLoggedWindowKey = WeakHashMap<Window, Int>()
         private val decorToWindow = WeakHashMap<View, WeakReference<Window>>()
 
         @Volatile

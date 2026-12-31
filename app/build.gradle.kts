@@ -27,8 +27,8 @@ android {
         applicationId = "io.github.rub1ssshhh.nocoverbar"
         minSdk = 30
         targetSdk = 36
-        versionCode = 12
-        versionName = "1.1.3"
+        versionCode = 19
+        versionName = "1.2.0"
     }
 
     signingConfigs {

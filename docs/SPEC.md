@@ -1,9 +1,9 @@
-# SPEC.md — Техническая спецификация NoCoverBar (v1.1.3)
+# SPEC.md — Техническая спецификация NoCoverBar (v1.2.0)
 
 ## 1. Метаданные и стек
 - **Название:** `NoCoverBar`
 - **Application ID:** `io.github.rub1ssshhh.nocoverbar`
-- **Версия:** `versionCode = 12`, `versionName = "1.1.3"`
+- **Версия:** `versionCode = 19`, `versionName = "1.2.0"`
 - **Язык и сборка:** Kotlin + Gradle Kotlin DSL (`build.gradle.kts`, `settings.gradle.kts`)
 - **SDK:** `compileSdk = 36`, `minSdk = 30`, `targetSdk = 36`, `JavaVersion.VERSION_17`
 - **Gradle buildFeatures:** `buildConfig = true`
@@ -37,50 +37,70 @@
   - `MODE_BLACK_BAR = 1` — ограничить экран по линии камер и залить вырез чёрным (`#000000`)
   - `MODE_PAUSED = 2` — модуль не модифицирует приложение
 - Ключи для пакета `<pkg>`:
-  - `modeKey(pkg)` = `"app_${pkg}_mode"` (при отсутствии читаются legacy-ключи `app_${pkg}_enabled` / `app_${pkg}_force_black_bar_mode` для миграции)
+  - `enabledKey(pkg)` = `"app_${pkg}_enabled"` (`DEFAULT_ENABLED = true`) — главный тумблер активности модуля для приложения; при отсутствии читается legacy `mode != MODE_PAUSED`
+  - `modeKey(pkg)` = `"app_${pkg}_mode"` (`MODE_REMOVE_BAR = 0`, `MODE_BLACK_BAR = 1` или `MODE_PAUSED = 2` — «Системный» при явном `enabledKey(pkg) == true`; при отсутствии `enabledKey` legacy `mode == MODE_PAUSED` интерпретируется как пауза с `DEFAULT_MODE`)
   - `dialogsKey(pkg)` = `"app_${pkg}_dialogs"` (`DEFAULT_DIALOGS = false`)
   - `preserveFullscreenKey(pkg)` = `"app_${pkg}_preserve_fullscreen"` (`DEFAULT_PRESERVE_FULLSCREEN = true`)
-  - `blackBarRoundedCornersKey(pkg)` = `"app_${pkg}_black_bar_rounded_corners"` (`DEFAULT_BLACK_BAR_ROUNDED_CORNERS = true`)
-  - `clearAppSettings(editor, pkg)` удаляет все текущие и legacy-ключи (`app_${pkg}_enabled`, `app_${pkg}_force_black_bar_mode`, `app_${pkg}_keep_cutout`).
+  - `blackBarRoundedCornersKey(pkg)` = `"app_${pkg}_black_bar_rounded_corners"` (`DEFAULT_BLACK_BAR_ROUNDED_CORNERS = isDefaultRoundedCornerDevice()`, автодефолт `true` для Samsung Galaxy Z Flip 5 / 6 / 7 FE: `SM-F731*`, `SM-F741*`, `SM-F761*`; для остальных устройств — `false`)
+  - `autoRotateKey(pkg)` = `"app_${pkg}_auto_rotate"` (`DEFAULT_AUTO_ROTATE = false`; при отсутствии мигрируется из legacy `app_${pkg}_orientation == 1`)
+  - `perOrientationModesKey(pkg)` = `"app_${pkg}_per_rotation_modes"` (`DEFAULT_PER_ORIENTATION_MODES = false`; имя XML-ключа сохранено для совместимости с v1.2.1)
+  - `orientationModeKey(pkg, rotation)` = `"app_${pkg}_mode_rot_$rotation"` (`0..3`, допустимые значения `MODE_REMOVE_BAR..MODE_PAUSED`, по умолчанию наследуют основной `mode`)
+  - `smallestWidthDpKey(pkg)` = `"app_${pkg}_smallest_width_dp"` (`DEFAULT_SMALLEST_WIDTH_DP = 0` — системное значение, допустимый пользовательский диапазон `200..960` dp)
+  - `clearAppSettings(editor, pkg)` удаляет все текущие ключи (включая `enabled`, `mode`, `auto_rotate`, `smallest_width_dp`, `per_rotation_modes`, `mode_rot_0..3`) и legacy-ключи (`app_${pkg}_orientation`, `app_${pkg}_force_black_bar_mode`, `app_${pkg}_keep_cutout`).
 - Модель конфигурации:
-  - `data class AppConfig(val mode: Int, val allowDialogsInCutout: Boolean, val preserveFullscreenCutout: Boolean, val blackBarRoundedCorners: Boolean, val debugLogs: Boolean)` со свойствами `isRemoveBarMode`, `isBlackBarMode`, `isPaused`.
+  - `data class AppConfig(val enabled: Boolean, val mode: Int, val allowDialogsInCutout: Boolean, val preserveFullscreenCutout: Boolean, val blackBarRoundedCorners: Boolean, val autoRotate: Boolean, val perOrientationModes: Boolean, val modeRot0: Int, val modeRot90: Int, val modeRot180: Int, val modeRot270: Int, val smallestWidthDp: Int, val debugLogs: Boolean)` со свойствами `hasCustomSmallestWidth`, `isPaused`, `isRemoveBarMode`, `isBlackBarMode` и методами `effectiveModeForRotation(rotation)`, `usesRemoveBarInAnyOrientation()`, `usesBlackBarInAnyOrientation()`.
 
 ## 4. Интерфейс настроек (`SettingsActivity.kt` и локализация)
 - **Локализация (3 языка) и ручной выбор языка:** `res/values/strings.xml` (EN), `res/values-ru/strings.xml` (RU), `res/values-zh-rCN/strings.xml` (简体中文). Выбранный язык хранится в `nocoverbar_ui_prefs` (`MODE_PRIVATE`) и применяется через `attachBaseContext` + `createConfigurationContext(config)` (`setLocale` + `setLayoutDirection`); сортировка списка использует `resources.configuration.locales[0] ?: Locale.getDefault()`.
 - **Доступ к настройкам:** `getSharedPreferences(PrefsContract.PREFS_NAME, Context.MODE_WORLD_READABLE)` с обработкой `SecurityException` (баннер сверху + режим только чтения).
 - **Edge-to-Edge окно:** `configureEdgeToEdgeWindow()` (`setDecorFitsSystemWindows(false)`, прозрачные системные бары, `LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS`), `rootLayout.setOnApplyWindowInsetsListener` с учётом `systemBars()`, `displayCutout()` и `ime()`, у `ListView` включено `clipToPadding = false`.
 - **Главный экран:**
-  - Верхняя панель (`NoCoverBar v1.1.3` + кнопка «Настройки»).
+  - Верхняя панель (`NoCoverBar v1.2.0` + кнопка «Настройки»).
   - Краткая подсказка про Scope над строкой поиска.
   - Поиск (`EditText`) по названию / `packageName`, фильтр «Показать системные» (изменённые приложения отображаются всегда и закреплены сверху).
-  - Список (`ListView` + `BaseAdapter` + `ViewHolder` + фоновая загрузка иконок в `LruCache`): у приложений со стандартными настройками строка статуса скрыта (`View.GONE`), бейдж показывается (`View.VISIBLE`) только у изменённых приложений (в режиме `MODE_BLACK_BAR` при отключённом скруглении добавляется метка `Прямые углы`).
-- **Карточка настроек приложения (`showAppSettingsDialog`):**
-  - `RadioGroup` из 3 режимов с описаниями (`Убрать полосу`, `Чёрная полоса`, `Пауза`).
-  - Две отдельные секции с разделителями под выбором режима:
-    - `removeBarOptionsContainer` («Настройки режима „Убрать полосу“» с 2 `Switch`: `dialogs`, `preserve_fullscreen`) — видна (`View.VISIBLE`) только при `MODE_REMOVE_BAR`, иначе `View.GONE`.
-    - `blackBarOptionsContainer` («Настройки режима „Чёрная полоса“» с 1 `Switch`: `black_bar_rounded_corners`, дефолт `true`) — видна (`View.VISIBLE`) только при `MODE_BLACK_BAR`, иначе `View.GONE`.
-    - При `MODE_PAUSED` обе секции скрыты (`View.GONE`).
+  - Список (`ListView` + `BaseAdapter` + `ViewHolder` + фоновая загрузка иконок в `LruCache`): у приложений со стандартными настройками строка статуса скрыта (`View.GONE`), бейдж показывается (`View.VISIBLE`) только у изменённых приложений (`Пауза` при `!enabled`, `По ориентациям` при `perOrientationModes`, `Системный` при `mode == MODE_PAUSED`, `Чёрная полоса` с опциональной меткой угла при отличии от дефолта устройства или `Убрать полосу`; при `autoRotate == true` добавляется ` • 360°`; при `enabled && hasCustomSmallestWidth` добавляется ` • <dp>dp`).
+- **Единая плоская карточка настроек приложения (`showAppSettingsDialog`):**
+  - Фиксированная компактная ширина окна после `dialog.show()`: `minOf(dp(320), (availWidth * 0.82f).toInt())`, статичная двухстрочная шапка (`setCustomTitle`: название `16sp` bold + пакет `11.5sp` вне скролла), постоянная полоса прокрутки `ScrollView` (`isScrollbarFadingEnabled = false`, `SCROLLBARS_INSIDE_OVERLAY`), единые шрифты `14sp` (основные подписи / `RadioButton` / `Switch` / `Spinner`) и `12sp` (описания и подсказки), кастомный компактный `ArrayAdapter<String>` для `Spinner`.
+  - **Блок 1 — главный тумблер:** `Switch` «Активно для приложения» (`enabledKey(pkg)`). При выключении скрывает `activeBodyContainer` и показывает подсказку, что настройки сохранены.
+  - **Блок 2 — режим работы:** вертикальный `LinearLayout` из 4 пунктов (`Убрать полосу`, `Чёрная полоса`, `Системный`, `Настройка по ориентациям`) с кнопками `(i)` (`res/drawable/ic_info_outline.xml`) у первых двух режимов, открывающими компактный `AlertDialog` с описанием (`showModeInfoDialog`). При выборе «Системный» (`mode = MODE_PAUSED`, с явной записью `enabledKey(pkg)`) секции `perOrientationContainer`, `blackBarOptionsContainer` и `removeBarOptionsContainer` скрываются — можно включить только автоповорот и/или масштаб `dp`. При выборе 4-го пункта прямо под ним раскрывается `perOrientationContainer` с 4 компактными строками (`0°`, `90°`, `180°`, `270°`) и `Spinner` (`Убрать полосу`, `Чёрная полоса`, `Системный`); при первом переключении отсутствующие ключи предзаполняются текущим `mode`.
+  - **Блок 3 — контекстные настройки:** `blackBarOptionsContainer` (`black_bar_rounded_corners`, видна при `usesBlackBarInAnyOrientation()`) и `removeBarOptionsContainer` (`dialogs`, `preserve_fullscreen`, видна при `usesRemoveBarInAnyOrientation()`).
+  - **Блок 4 — автоповорот:** `Switch` «Автоповорот (360°)» (`autoRotateKey(pkg)`).
+  - **Блок 5 — минимальная ширина (dp):** числовое поле `EditText` (`200–960 dp`, пусто = авто) с кнопкой сброса `✕` и строкой-подсказкой / ошибкой диапазона (`smallestWidthDpKey(pkg)`). На корневом `LinearLayout` диалога выставлен `isFocusable`/`isFocusableInTouchMode`, после `dialog.show()` снимаются флаги `FLAG_NOT_FOCUSABLE | FLAG_ALT_FOCUSABLE_IM` и задаётся `SOFT_INPUT_ADJUST_RESIZE`.
   - Памятка про Force Stop, кнопки `Сбросить` (активна только при `isWritable && hasCustomSettings`) и `Готово`.
   - **Диалог подтверждения остановки (`showForceStopConfirmDialog`):** если при нажатии «Готово» или «Сбросить» настройки приложения реально изменились относительно исходного снимка `initialConfig`, предлагается остановить приложение («Позже» / «Да»). При подтверждении в `workerExecutor` проверяется валидность имени пакета (`^[a-zA-Z0-9._]+$`) и выполняется `su -c "am force-stop <pkg>"` с таймаутом 4 с; при успехе выводится `Toast`, при отсутствии root-прав или ошибке — `Toast` и переход на системный экран `Settings.ACTION_APPLICATION_DETAILS_SETTINGS`.
 - **Глобальный диалог «Настройки» (`showGlobalSettingsDialog`):**
   - Кликабельная строка «Язык интерфейса» с текущим значением и диалогом выбора (`Как в системе`, `English`, `Русский`, `简体中文`), сохраняющим выбор в `nocoverbar_ui_prefs` и вызывающим `recreate()`.
   - Тумблер `Отладочные логи в Xposed` (по умолчанию выключен) и краткая справка (`Display.TYPE_INTERNAL`, Force Stop, ограничения Scope).
 
-## 5. Архитектура хуков (`HookEntry.kt`, `InsetsSanitizer.kt`, `BlackBarHelper.kt`)
+## 5. Архитектура хуков (`HookEntry.kt`, `ScaleHelper.kt`, `OrientationHelper.kt`, `InsetsSanitizer.kt`, `BlackBarHelper.kt`)
 
 Точка входа `HookEntry : IXposedHookLoadPackage`:
 - **Фильтрация процессов:** игнорирует `android`, `system_server`, `BuildConfig.APPLICATION_ID`, а также вторичную загрузку WebView-пакетов внутри других процессов (`isWebViewPackage(pkgName) && processName != pkgName`).
 - **Строгая изоляция дисплея (`BlackBarHelper.isInternalCoverDisplay`):** модификации выполняются только при `displayId != Display.DEFAULT_DISPLAY` и `Display.getType() == Display.TYPE_INTERNAL` (с fallback по флагам без `FLAG_PRESENTATION` / `FLAG_PRIVATE`). Основной экран, DeX, HDMI и виртуальные дисплеи не затрагиваются.
 - **Обновление конфигурации:** `XSharedPreferences` перезагружается в `handleLoadPackage`, `Activity.onCreate`, `Activity.onResume`, `Dialog.show`, `Dialog.onStart` и кэшируется в `@Volatile currentConfig`.
-- **Режим `MODE_PAUSED`:** модификации не применяются; если окно или `DecorView` были изменены ранее в этом процессе, состояние восстанавливается.
+- **Масштабирование `smallestWidthDp` (`ScaleHelper.kt`, App Scope):**
+  - Отслеживает связь `ResourcesImpl -> displayId` через перехват `ResourcesManager.createResourcesImpl` / `findOrCreateResourcesImplForKeyLocked` (`ResourcesKey.mDisplayId`), а также синхронизирует контекст уже на раннем этапе `Activity.attach` (через `hookAllMethods`, с fallback `activity.baseContext?.display`), в `Activity.onCreate`, `Activity.onConfigurationChanged`, `applyWindowPolicy` и `applyDialogPolicy`.
+  - Масштабирует только внутренние внешние дисплеи (`displayId != 0 && TYPE_INTERNAL`); при переходе на основной экран (`displayId == 0`) или отключении/паузе восстанавливает сохранённый `BaselineSpec` (`origDpi`, `origSwDp`, `origWidthDp`, `origHeightDp`).
+  - Динамически вычисляет целевой `densityDpi` строго от полных `windowConfiguration.getBounds()` (fallback — `getMaxBounds()`, `getAppBounds()` или `baseline`), благодаря чему DPI не плавает при поворотах на 90°/180°/270° и при переходе между «Чёрной полосой» и «Убрать полосу», а `appBounds` валидируется относительно той же `Configuration` (`70%..100%` от `fullBounds`), чтобы исключить смешанные промежуточные пары Samsung `CompatSandbox`/физических границ при расчёте `screenWidthDp`/`screenHeightDp`.
+  - Зеркалирует активный `densityDpi` внешнего экрана на `Application.getResources()` (с сохранением отдельного `appBaselines`) и немедленно откатывает ресурсы `Application` на `displayId == 0` или при выключении/паузе масштабирования.
+  - Запускает однократный `Activity.recreate()` строго при пересечении дисплеев `d1 ↔ d0` для `Activity` с кастомным `smallestWidthDp` (`onStart`, `onResume`, `onWindowFocusChanged(true)`, `onConfigurationChanged`; не срабатывает в `attach`/`onCreate` и при поворотах внутри одного дисплея), чтобы пересобрать кэшированные dp-макеты.
+    - `shortPx = min(fullW, fullH)`
+    - `newDpi = clamp(round(shortPx * 160 / targetSwDp), 120, 960)`
+    - `newWidthDp = max(1, round(layoutW * 160 / newDpi))`, `newHeightDp = max(1, round(layoutH * 160 / newDpi))`, `newSwDp = max(1, round(shortPx * 160 / newDpi))`
+  - Изолирует бакеты `Display.getMetrics` / `getRealMetrics` по длинной стороне окна (`DisplayScaleEntry(fullShortPx, fullLongPx, targetDpi)`), чтобы метрики Samsung `CompatSandbox` (~1282 px) и физического экрана (`748x720`) внутри одного процесса не перезаписывали друг друга.
+  - Перехватывает `ResourcesImpl.updateConfiguration` (с выравниванием `mMetrics.density`, `densityDpi`, `scaledDensity`, `xdpi`, `ydpi` в `afterHookedMethod`) и `Display.getMetrics` / `Display.getRealMetrics`, не изменяя пиксельные границы окна, `DisplayCutout`, `RoundedCorner` и координаты касаний.
+- **Автоповорот 360° (`OrientationHelper.kt`, App Scope):**
+  - Перехват `Activity.setRequestedOrientation(int)` не позволяет приложению перезаписать `SCREEN_ORIENTATION_FULL_SENSOR` на внешнем экране при включённом `enabled && autoRotate`, сохраняя исходное значение для восстановления при выключении или разворачивании на `displayId == 0`.
+  - Режим вычисляется динамически для текущего `display.rotation` через `resolveEffectiveMode(display, config)`.
+- **Режим `MODE_PAUSED` (`!enabled` или `MODE_PAUSED` для текущей ориентации):** модификации окна не применяются; если окно или `DecorView` были изменены ранее в этом процессе, состояние восстанавливается.
 
 ### Режим `MODE_REMOVE_BAR` (по умолчанию)
 1. **Политика окна и анти-перетирание:**
    - В `Activity` (`onCreate`, `onStart`, `onResume`, `onWindowFocusChanged`, `onConfigurationChanged`), `Window.setAttributes` и `PhoneWindow.setNavigationBarColor` выставляет `LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS`, `navigationBarColor = Color.TRANSPARENT`, `isNavigationBarContrastEnforced = false`, `requestApplyInsets()`. Исходные значения сохраняются в `SavedWindowState` и восстанавливаются при переходе на `displayId == 0` или переключении режима.
-   - Для диалогов и всплывающих окон (при `allowDialogsInCutout == true`): хуки `Dialog.onStart`/`onWindowFocusChanged`, `WindowManagerImpl.addView`/`updateViewLayout`, а также расширение `getWindowVisibleDisplayFrame`/`getWindowDisplayFrame` во время измерения/показа `PopupWindow` (пропускается при открытой клавиатуре `imeBottom > 0`).
-2. **Обнуление нижних отступов (`InsetsSanitizer.stripBottomCoverInsets`):**
+   - Для диалогов и всплывающих окон (при `allowDialogsInCutout == true`): хуки `Dialog.onStart`/`onWindowFocusChanged`, `WindowManagerImpl.addView`/`updateViewLayout`, а также расширение `getWindowVisibleDisplayFrame`/`getWindowDisplayFrame` во время измерения/показа `PopupWindow` (пропускается при открытой клавиатуре `imeBottom > 0`; поддерживает все 4 стороны).
+2. **Обнуление отступов (`InsetsSanitizer.stripCoverInsets`):**
    - Перехваты `View.dispatchApplyWindowInsets` (только корневой View `view.parent !is View`) и `View.getRootWindowInsets`.
-   - Обнуляет только `bottom` у `navigationBars`, `displayCutout`, `tappableElement` (видимых и `ignoringVisibility`), не затрагивая `ime`, `statusBars`, `systemGestures`, `mandatorySystemGestures`.
+   - Обнуляет `displayCutout`, `navigationBars` и `tappableElement` (видимые и `ignoringVisibility`) на нижней стороне и на любой стороне с физическим вырезом (`0°/90°/180°/270°`), не затрагивая `ime`, `statusBars`, `systemGestures`, `mandatorySystemGestures` и `captionBar`.
    - **Защита полноэкранного режима (`preserveFullscreenCutout`):** по трекеру `InsetsController.hide` / `setRequestedVisibleTypes` и `windowSystemUiVisibility` (`isActiveFullscreenWindow`) сохраняет отступ выреза в полноэкранных плеерах и играх.
 
 ### Режим `MODE_BLACK_BAR` (`BlackBarHelper.kt` + `InsetsSanitizer.stripAppliedBlackBarInsets`)
