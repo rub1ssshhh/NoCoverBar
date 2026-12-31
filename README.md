@@ -227,7 +227,7 @@ Switch that app from *Remove bar* to **Black bar** mode (or use **Per orientatio
 ./gradlew assembleDebug
 ```
 
-For developers and advanced users, see [`docs/SPEC.md`](docs/SPEC.md) for the full internal specification.
+For developers, Xposed module authors, and AI coding agents, see [`docs/SPEC.md`](docs/SPEC.md) for the module specification and [`docs/COVER_SCREEN_INTERNALS.md`](docs/COVER_SCREEN_INTERNALS.md) for the empirical technical reference on Android 11–16 & One UI cover screen internals.
 </details>
 
 ---

@@ -227,7 +227,7 @@
 ./gradlew assembleDebug
 ```
 
-Подробное описание архитектуры модуля для разработчиков вынесено в [`docs/SPEC.md`](docs/SPEC.md).
+Для разработчиков и ИИ-агентов: спецификация архитектуры модуля вынесена в [`docs/SPEC.md`](docs/SPEC.md), а технический справочник по внутреннему устройству внешних экранов Android 11–16 и One UI (на основе реальных замеров) — в [`docs/COVER_SCREEN_INTERNALS.md`](docs/COVER_SCREEN_INTERNALS.md).
 </details>
 
 ---

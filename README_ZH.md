@@ -227,7 +227,7 @@
 ./gradlew assembleDebug
 ```
 
-如需了解模块内部实现原理与架构设计，请参阅 [`docs/SPEC.md`](docs/SPEC.md)。
+面向开发者与 AI 编程助手：模块架构规范请参阅 [`docs/SPEC.md`](docs/SPEC.md)，基于真机实测整理的 Android 11–16 与 One UI 外屏底层机制技术参考请参阅 [`docs/COVER_SCREEN_INTERNALS.md`](docs/COVER_SCREEN_INTERNALS.md)。
 </details>
 
 ---
