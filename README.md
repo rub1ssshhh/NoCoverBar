@@ -2,7 +2,7 @@
 
 # NoCoverBar
 
-**Unlock the full cover screen on flip phones — camera cutout control, 360° auto-rotation, and per-app `dp` scaling with zero system modifications.**
+**Unlock the full cover screen (Flex Window) on flip phones — camera cutout control, 360° auto-rotation, and per-app `dp` scaling with zero system modifications.**
 
 [![Release](https://img.shields.io/github/v/release/rub1ssshhh/NoCoverBar?style=flat-square&label=Release)](https://github.com/rub1ssshhh/NoCoverBar/releases/latest)
 [![Android](https://img.shields.io/badge/Android-11%2B-3DDC84?style=flat-square&logo=android&logoColor=white)](#requirements)
@@ -235,3 +235,6 @@ For developers, Xposed module authors, and AI coding agents, see [`docs/SPEC.md`
 ## License
 
 Released under the [MIT License](LICENSE).
+
+---
+<sub>Built with AI coding assistance (Gemini Neon) and iteratively tested on a real Samsung Galaxy Z Flip 5.</sub>

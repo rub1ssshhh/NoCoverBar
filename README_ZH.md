@@ -2,7 +2,7 @@
 
 # NoCoverBar
 
-**彻底释放竖折手机外屏空间：摄像头挖孔控制、360° 自动旋转与分应用 `dp` 缩放——无需修改系统组件，免重启生效。**
+**彻底释放竖折手机外屏（Flex Window）空间：摄像头挖孔控制、360° 自动旋转与分应用 `dp` 缩放——无需修改系统组件，免重启生效。**
 
 [![Release](https://img.shields.io/github/v/release/rub1ssshhh/NoCoverBar?style=flat-square&label=Release)](https://github.com/rub1ssshhh/NoCoverBar/releases/latest)
 [![Android](https://img.shields.io/badge/Android-11%2B-3DDC84?style=flat-square&logo=android&logoColor=white)](#系统要求)
@@ -235,3 +235,6 @@
 ## 开源协议
 
 本项目基于 [MIT License](LICENSE) 开源。
+
+---
+<sub>在 AI 编程助手（Gemini Neon）的协助下完成，并在 Samsung Galaxy Z Flip 5 真机上反复测试与调试。</sub>

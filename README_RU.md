@@ -2,7 +2,7 @@
 
 # NoCoverBar
 
-**Максимум от внешнего экрана раскладушки: управление зоной камер, автоповорот 360° и свой масштаб `dp` для каждого приложения — без системных правок и перезагрузок.**
+**Максимум от внешнего экрана (Flex Window) раскладушки: управление зоной камер, автоповорот 360° и свой масштаб `dp` для каждого приложения — без системных правок и перезагрузок.**
 
 [![Релиз](https://img.shields.io/github/v/release/rub1ssshhh/NoCoverBar?style=flat-square&label=%D0%A0%D0%B5%D0%BB%D0%B8%D0%B7)](https://github.com/rub1ssshhh/NoCoverBar/releases/latest)
 [![Android](https://img.shields.io/badge/Android-11%2B-3DDC84?style=flat-square&logo=android&logoColor=white)](#%D1%82%D1%80%D0%B5%D0%B1%D0%BE%D0%B2%D0%B0%D0%BD%D0%B8%D1%8F)
@@ -235,3 +235,6 @@
 ## Лицензия
 
 Распространяется под лицензией [MIT License](LICENSE).
+
+---
+<sub>Создано с помощью ИИ-ассистента (Gemini Neon) и протестировано на реальном Samsung Galaxy Z Flip 5.</sub>
