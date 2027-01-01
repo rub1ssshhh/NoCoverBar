@@ -2,7 +2,7 @@
 
 # NoCoverBar
 
-**彻底释放竖折手机外屏（Flex Window）空间：摄像头挖孔控制、360° 自动旋转与分应用 `dp` 缩放——无需修改系统组件，免重启生效。**
+**彻底释放各类竖折手机外屏空间：摄像头挖孔控制、360° 自动旋转与分应用 `dp` 缩放——无需修改系统组件，免重启生效。**
 
 [![Release](https://img.shields.io/github/v/release/rub1ssshhh/NoCoverBar?style=flat-square&label=Release)](https://github.com/rub1ssshhh/NoCoverBar/releases/latest)
 [![Android](https://img.shields.io/badge/Android-11%2B-3DDC84?style=flat-square&logo=android&logoColor=white)](#系统要求)
@@ -16,7 +16,7 @@
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="docs/images/hero_stock.webp" width="255" alt="Galaxy Z Flip 5 外屏 Chrome 默认效果"><br>
+      <img src="docs/images/hero_stock.webp" width="255" alt="外屏 Chrome 默认效果"><br>
       <sub><b>系统默认</b> — 底部留白浪费显示面积</sub>
     </td>
     <td align="center" width="33%">
@@ -36,13 +36,13 @@
 
 ## 为什么选择 NoCoverBar？
 
-小折叠的外屏本就寸土寸金，但默认的底部导航条、被镜头遮挡的游戏按键、锁死的屏幕方向以及偏大的 UI 缩放，往往直接浪费掉近一半视野。**NoCoverBar** 以分应用的方式优雅解决以上痛点，且完全不触碰系统核心进程：
+小折叠的外屏本就寸土寸金，但默认的底部导航条、被镜头遮挡的游戏按键、锁死的屏幕方向以及偏大的 UI 缩放，往往直接浪费掉近一半视野。**NoCoverBar** 面向各类带内置外屏的竖折手机（Galaxy Z Flip、Motorola Razr、Xiaomi MIX Flip 等），以分应用的方式优雅解决以上痛点，且完全不触碰系统核心进程：
 
 - **告别沉浸模式妥协：** 在*「移除底栏」*模式下，返回与主页手势依然一次滑动即可触发，输入法弹出时也正常避让输入框。
-- **纯黑 AMOLED 黑边保护与原生感圆角：** 使用纯黑 `#000000` 填充摄像头区域，并可选将内侧直角修饰为与屏幕玻璃一致的对称圆角——即使在 `PPSSPP` 等 `SurfaceView` / Vulkan 游戏中也能从首帧起精准生效。
-- **移除底栏精细控制：** 可将弹出菜单与对话框无缝延伸至底边，也可在视频播放器、游戏和 PDF 阅读器进入全屏时自动保留镜头安全边距。
+- **纯黑 AMOLED 黑边保护与可选圆角：** 使用纯黑 `#000000` 填充摄像头区域，彻底避免游戏与应用底部按键被镜头遮挡，支持自由选择直角或对称圆角——即使在 `Plague Inc.`、`PPSSPP` 等 `SurfaceView` / Vulkan 游戏中也能从首帧起精准生效。
+- **移除底栏精细控制：** 可将弹出菜单与对话框无缝延伸至底边，也可在应用主动请求全屏模式时（如 `VLC` / `mpv` 视频播放器、PDF 阅读器及部分游戏）自动为控制按钮保留镜头安全边距。
 - **折叠态 360° 自动旋转与按方向切换：** 即使手机完全合盖，也能将指定应用旋转至全部 4 个方向，并按 `0° / 90° / 180° / 270°` 自动切换显示模式；展开内屏瞬间恢复原样。
-- **分应用最小宽度（`dp`）：** 单独调节外屏显示密度，在 3.4 英寸外屏上容纳更多内容（甚至触发双栏平板布局），或放大控件方便点按；展开主屏自动还原。
+- **分应用最小宽度（`dp`）：** 单独调节外屏显示密度，在紧凑外屏上容纳更多内容（甚至触发双栏平板布局），或放大控件方便点按；展开主屏自动还原。
 - **零后台耗电、零卡米风险：** 仅在您勾选的应用进程内生效，无常驻后台服务，无需勾选 *系统框架* 或 *SystemUI*，更无需重启手机。
 
 ---
@@ -55,24 +55,66 @@
 | 模式 | 效果说明 | 适用场景 |
 | :--- | :--- | :--- |
 | **移除底栏** | 将应用画面延伸至摄像头周围区域并移除底部留白，同时完整保留全面屏手势与输入法行为。 | 浏览器、聊天软件、文件管理器、信息流、地图、音乐播放器。 |
-| **黑边保护** | 将界面严格限制在摄像头安全区域内，以纯黑（`#000000`）填充挖孔条，并可选开启对称圆角过渡。 | 游戏（如 `PPSSPP`、`Magic Survival`）及底部按钮紧贴镜头的应用。 |
+| **黑边保护** | 将界面严格限制在摄像头安全区域内，以纯黑（`#000000`）填充挖孔条，并可选开启对称圆角过渡。 | 游戏（如 `Plague Inc.`、`PPSSPP`）及底部按钮紧贴镜头的应用。 |
 | **系统默认** | 不修改底栏与挖孔区域。 | 仅需为该应用开启 **自动旋转（360°）** 或自定义 **`dp` 缩放**。 |
 | **按方向分别设置** | 随手机旋转实时在*「移除底栏」*、*「黑边保护」*和*「系统默认」*之间自动切换（`0° / 90° / 180° / 270°`）。 | 例如：`0°` / `180°` 铺满全屏，`90°` / `270°` 在镜头侧启用干净的黑边保护。 |
 
-> **智能默认策略：** *「黑边保护」*的对称圆角过渡在 **Galaxy Z Flip 5（`SM-F731*`）**、**Z Flip 6（`SM-F741*`）** 和 **Z Flip 7 FE（`SM-F761*`）** 上默认开启，在其他机型上默认关闭（均可随时手动开关）。
+> **通用架构与圆角默认策略：** 本模块通过标准 Android API 动态读取挖孔几何信息，适用于各类竖折手机。仅*「黑边保护」*下的**圆角过渡**开关在 **Galaxy Z Flip 5（`SM-F731*`）**、**Z Flip 6（`SM-F741*`）** 和 **Z Flip 7 FE（`SM-F761*`）** 上预设为默认开启；在其他机型上默认关闭，随时可手动切换。
 
-#### Vulkan / `SurfaceView` 游戏黑边保护
-在全屏渲染的游戏中（如 `PPSSPP`、Unity、Vulkan/OpenGL 游戏），底部触控按键与状态栏很容易被摄像头遮挡。开启**黑边保护**后，游戏画面与触控区域会整体避开镜头并呈现自然圆角：
+暗色界面文件管理器（`ZArchiver`）的三模式对比：
+
+<div align="center">
+  <table>
+    <tr>
+      <td align="center" width="33%">
+        <img src="docs/images/zarchiver_stock.webp" width="255" alt="ZArchiver 系统默认底部灰条"><br>
+        <sub><b>系统默认（`ZArchiver`）</b> — 底部灰条截断列表</sub>
+      </td>
+      <td align="center" width="33%">
+        <img src="docs/images/zarchiver_remove_bar.webp" width="255" alt="ZArchiver 移除底栏模式"><br>
+        <sub><b>移除底栏</b> — 列表无缝延伸至挖孔区</sub>
+      </td>
+      <td align="center" width="33%">
+        <img src="docs/images/zarchiver_black_bar.webp" width="255" alt="ZArchiver 黑边保护与圆角过渡"><br>
+        <sub><b>黑边保护</b> — 纯黑 #000000 与自然圆角</sub>
+      </td>
+    </tr>
+  </table>
+</div>
+
+#### 游戏黑边保护与圆角开关
+许多游戏在默认状态下会直接铺到摄像头下方，导致角落里的关键按键被镜头完全挡住。开启 **黑边保护** 后，整个游戏画面与触控区域会整体避开镜头，并可按需切换**直角**或与屏幕玻璃一致的**圆角过渡**：
+
+<div align="center">
+  <table>
+    <tr>
+      <td align="center" width="33%">
+        <img src="docs/images/plague_stock.webp" width="255" alt="Plague Inc. 系统默认 World 按钮被镜头遮挡"><br>
+        <sub><b>系统默认（`Plague Inc.`）</b> — 画面延伸至镜头后方，<b>World</b> 按钮被挡住</sub>
+      </td>
+      <td align="center" width="33%">
+        <img src="docs/images/plague_black_bar_square.webp" width="255" alt="Plague Inc. 黑边保护关闭圆角"><br>
+        <sub><b>黑边保护（关闭圆角）</b> — 按钮完整露出，利落直角</sub>
+      </td>
+      <td align="center" width="33%">
+        <img src="docs/images/plague_black_bar_rounded.webp" width="255" alt="Plague Inc. 黑边保护开启圆角"><br>
+        <sub><b>黑边保护（开启圆角）</b> — 按钮完整露出，对称原生感圆角</sub>
+      </td>
+    </tr>
+  </table>
+</div>
+
+在 `PPSSPP` 等硬件 `SurfaceView` / Vulkan 游戏中同样从首帧起准确避让与合成：
 
 <div align="center">
   <table>
     <tr>
       <td align="center" width="50%">
-        <img src="docs/images/ppsspp_before.webp" width="280" alt="PPSSPP 开启前按键与氮气表被摄像头遮挡"><br>
-        <sub><b>开启前（`PPSSPP`）</b> — 底部按键与氮气表被镜头裁切</sub>
+        <img src="docs/images/ppsspp_before.webp" width="275" alt="PPSSPP 系统默认按键与氮气表被摄像头遮挡"><br>
+        <sub><b>系统默认（`PPSSPP`）</b> — 底部按键与氮气表被镜头裁切</sub>
       </td>
       <td align="center" width="50%">
-        <img src="docs/images/ppsspp_black_bar.webp" width="280" alt="PPSSPP 开启黑边保护与圆角过渡"><br>
+        <img src="docs/images/ppsspp_black_bar.webp" width="275" alt="PPSSPP 开启黑边保护与圆角过渡"><br>
         <sub><b>黑边保护 + 圆角过渡</b> — 画面完整、圆角自然、触控精准</sub>
       </td>
     </tr>
@@ -80,10 +122,10 @@
 </div>
 
 #### 「移除底栏」进阶微调
-两个可选开关让*「移除底栏」*更好地适配特殊界面：
+以下两项辅助开关与 **移除底栏** 模式配合工作，兼顾全屏体验与关键按钮防遮挡：
 
 - **扩展弹出窗口和菜单：** 消除下拉菜单、对话框与上下文弹窗底部的黑边间隙（如 `ZArchiver`）。
-- **视频、游戏和 PDF 全屏时避开镜头：** 当应用主动隐藏系统栏进入全屏（如 `mpv`、`VLC`、`WPS Office` 阅读 PDF）时自动保留镜头边距，防止底部工具栏滑入摄像头下方。
+- **全屏播放/阅读时避开镜头（视频播放器、PDF 及部分游戏）：** 在*「移除底栏」*模式下，应用的常规界面会铺满整个外屏；当该应用主动请求全屏（隐藏系统栏，例如在 `VLC` / `mpv` 中全屏播放视频、阅读 PDF 文档或在部分游戏中）时，模块会自动为悬浮控制栏保留摄像头安全边距，避免播放按钮与工具栏滑入镜头下方。
 
 <div align="center">
   <table>
@@ -99,12 +141,12 @@
     </tr>
     <tr>
       <td align="center" width="50%">
-        <img src="docs/images/fullscreen_off.webp" width="270" alt="WPS Office PDF 工具栏被摄像头遮挡"><br>
-        <sub><b>全屏避让镜头：关闭（`WPS Office`）</b> — 底部工具栏被镜头遮挡</sub>
+        <img src="docs/images/vlc_fullscreen_off.webp" width="270" alt="VLC 播放控制按钮被摄像头遮挡"><br>
+        <sub><b>全屏避让镜头：关闭（`VLC`）</b> — 播放控制按钮滑入镜头下方</sub>
       </td>
       <td align="center" width="50%">
-        <img src="docs/images/fullscreen_on.webp" width="270" alt="WPS Office PDF 工具栏完整显示在镜头上方"><br>
-        <sub><b>全屏避让镜头：开启（`WPS Office`）</b> — 工具栏完整保留在安全区</sub>
+        <img src="docs/images/vlc_fullscreen_on.webp" width="270" alt="VLC 播放控制按钮完整显示在镜头上方"><br>
+        <sub><b>全屏避让镜头：开启（`VLC`）</b> — 视频满屏播放，按钮完整避开镜头</sub>
       </td>
     </tr>
   </table>
@@ -185,7 +227,8 @@
 
 ## 系统要求
 
-- **Android 11+**（推荐使用 Android 12+ 以自动读取屏幕物理圆角半径；已在 **Samsung Galaxy Z Flip 5** Android 16 / One UI 8.0 上充分测试）
+- **支持机型：** 适用于**任何带内置外屏的竖折手机**（**Samsung Galaxy Z Flip** 系列、**Motorola Razr**、**Xiaomi MIX Flip** 等）。主要测试环境为 **Samsung Galaxy Z Flip 5**（Android 16 / One UI 8.0）；其余竖折机型尚未实机验证，但由于本模块仅使用标准 Android API，无厂商私有依赖或复杂第三方库，理论上同样适用于其他竖折设备。
+- **Android 11+**（推荐使用 Android 12+ 以自动读取屏幕物理圆角半径）
 - **LSPosed**（或其他兼容的 Xposed 管理器，如 Vector）
 
 ---
@@ -227,7 +270,7 @@
 ./gradlew assembleDebug
 ```
 
-面向开发者与 AI 编程助手：模块架构规范请参阅 [`docs/SPEC.md`](docs/SPEC.md)，基于真机实测整理的 Android 11–16 与 One UI 外屏底层机制技术参考请参阅 [`docs/COVER_SCREEN_INTERNALS.md`](docs/COVER_SCREEN_INTERNALS.md)。
+如需了解模块内部实现原理与架构设计，请参阅 [`docs/SPEC.md`](docs/SPEC.md)。
 </details>
 
 ---
@@ -235,6 +278,3 @@
 ## 开源协议
 
 本项目基于 [MIT License](LICENSE) 开源。
-
----
-<sub>在 AI 编程助手（Gemini Neon）的协助下完成，并在 Samsung Galaxy Z Flip 5 真机上反复测试与调试。</sub>

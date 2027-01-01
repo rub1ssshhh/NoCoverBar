@@ -2,7 +2,7 @@
 
 # NoCoverBar
 
-**Unlock the full cover screen (Flex Window) on flip phones — camera cutout control, 360° auto-rotation, and per-app `dp` scaling with zero system modifications.**
+**Unlock the full cover screen on any flip phone — camera cutout control, 360° auto-rotation, and per-app `dp` scaling with zero system modifications.**
 
 [![Release](https://img.shields.io/github/v/release/rub1ssshhh/NoCoverBar?style=flat-square&label=Release)](https://github.com/rub1ssshhh/NoCoverBar/releases/latest)
 [![Android](https://img.shields.io/badge/Android-11%2B-3DDC84?style=flat-square&logo=android&logoColor=white)](#requirements)
@@ -16,7 +16,7 @@
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="docs/images/hero_stock.webp" width="255" alt="Stock Chrome on Galaxy Z Flip 5 cover screen"><br>
+      <img src="docs/images/hero_stock.webp" width="255" alt="Stock Chrome on cover screen"><br>
       <sub><b>Stock</b> — wasted bottom bar space</sub>
     </td>
     <td align="center" width="33%">
@@ -36,11 +36,11 @@
 
 ## Why NoCoverBar?
 
-Flip cover screens are small enough already — default bottom bars, camera cutouts eating game HUDs, locked orientation, and oversized UI waste half the display. **NoCoverBar** fixes all of that per app without touching Android system components:
+Flip cover screens are small enough already — default bottom bars, camera cutouts covering buttons in games, locked orientation, and oversized UI waste half the display. **NoCoverBar** is a universal module for flip phones (Galaxy Z Flip, Motorola Razr, Xiaomi MIX Flip, and others) that fixes all of that per app without touching Android system components:
 
 - **No Immersive Mode compromises:** In *Remove bar* mode, Back and Home gestures still trigger on the first swipe, and the soft keyboard stays properly aligned without covering input fields.
-- **AMOLED-safe Black Bar with native-looking corners:** Fills the camera strip with pure `#000000` and optionally rounds the inner corners to match your physical display radius — works cleanly from the first frame even over `SurfaceView` / Vulkan games like `PPSSPP`.
-- **Fine-grained Remove Bar controls:** Expand dropdown menus and popups into the freed area, or automatically keep toolbars clear of the lenses in fullscreen video players, games, and PDF viewers.
+- **AMOLED-safe Black Bar with optional rounded corners:** Keeps games and button-heavy apps completely clear of the camera lenses with a pure `#000000` strip and optional symmetrical inner corner rounding — works cleanly from the first frame even over `SurfaceView` / Vulkan games like `PPSSPP` and `Plague Inc.`.
+- **Smart Remove Bar fine-tuning:** Expand dropdown menus and popups into the freed area, and automatically keep playback/UI controls clear of the lenses whenever an app requests fullscreen mode (such as video players like `VLC` / `mpv`, PDF viewers, and some games).
 - **360° Auto-Rotate & Per-Orientation Modes:** Rotate any chosen app to all 4 orientations even with the hinge fully closed, and switch bar modes automatically per angle (`0° / 90° / 180° / 270°`). Unfolding to the main screen instantly restores normal behavior.
 - **Per-App Smallest Width (`dp`):** Fit dramatically more content (even unlocking two-pane layouts) on the tiny outer display — or scale controls up for easier tapping. Automatically resets when you unfold.
 - **Zero battery drain & zero bootloop risk:** Runs strictly inside the apps you choose. No background services, no `System Framework` or `SystemUI` patches, and no reboots needed.
@@ -55,24 +55,66 @@ Choose how each app handles the camera cutout area — globally or **independent
 | Mode | What it does | Best for |
 | :--- | :--- | :--- |
 | **Remove bar** | Extends app content into the camera cutout area and removes the bottom bar while keeping gestures and keyboard intact. | Browsers, messengers, file managers, feeds, maps, music players. |
-| **Black bar** | Constrains UI strictly to the cutout-safe area, paints the camera strip pure black (`#000000`), and optionally adds symmetrical rounded inner corners. | Games (`PPSSPP`, `Magic Survival`) and apps with buttons pinned right against the cameras. |
+| **Black bar** | Constrains UI strictly to the cutout-safe area, paints the camera strip pure black (`#000000`), and optionally adds symmetrical rounded inner corners. | Games (`Plague Inc.`, `PPSSPP`) and apps where buttons slide underneath the cameras. |
 | **System default** | Leaves the bar and cutout completely untouched. | Apps where you only want **Auto-rotate (360°)** or custom **`dp` scaling**. |
 | **Per orientation** | Switches automatically between *Remove bar*, *Black bar*, and *System default* as you rotate the phone (`0° / 90° / 180° / 270°`). | Apps where you want full screen in `0°` / `180°` and a clean black bar in `90°` / `270°`. |
 
-> **Smart defaults:** Symmetrical rounded corners in *Black bar* mode are enabled automatically on **Galaxy Z Flip 5 (`SM-F731*`)**, **Z Flip 6 (`SM-F741*`)**, and **Z Flip 7 FE (`SM-F761*`)**, and default to off on other devices (always toggleable manually).
+> **Universal design & smart corner default:** NoCoverBar dynamically reads the physical cutout geometry via standard Android APIs and works across flip phones in general. Only the *auto-enabled* default for **Round inner corners** in *Black bar* mode is preset to On for **Galaxy Z Flip 5 (`SM-F731*`)**, **Z Flip 6 (`SM-F741*`)**, and **Z Flip 7 FE (`SM-F761*`)**; on all other flip phones it defaults to Off and can be toggled manually at any time.
 
-#### Black Bar over Vulkan / `SurfaceView` Games
-In games that render full-bleed graphics (`PPSSPP`, Unity, Vulkan/OpenGL), touch controls and HUD elements easily get swallowed by the physical lenses. **Black bar** shifts the entire viewport and touch input cleanly above the cameras with smooth rounded corners:
+Another comparison on a dark-themed file manager (`ZArchiver`):
+
+<div align="center">
+  <table>
+    <tr>
+      <td align="center" width="33%">
+        <img src="docs/images/zarchiver_stock.webp" width="255" alt="ZArchiver stock with bottom navigation bar"><br>
+        <sub><b>Stock (`ZArchiver`)</b> — gray bottom bar cuts off the list</sub>
+      </td>
+      <td align="center" width="33%">
+        <img src="docs/images/zarchiver_remove_bar.webp" width="255" alt="ZArchiver in Remove bar mode"><br>
+        <sub><b>Remove bar</b> — list extends into the cutout area</sub>
+      </td>
+      <td align="center" width="33%">
+        <img src="docs/images/zarchiver_black_bar.webp" width="255" alt="ZArchiver in Black bar mode with rounded corners"><br>
+        <sub><b>Black bar</b> — pure #000000 strip & rounded corners</sub>
+      </td>
+    </tr>
+  </table>
+</div>
+
+#### Black Bar for Games & Inner Corner Rounding
+In many games, stock behavior stretches the screen behind the physical camera island, hiding crucial buttons under the lenses. **Black bar** shifts the entire viewport and touch input cleanly above the cameras — and you can choose between **square corners** or **symmetrical rounded corners** matching the display glass:
+
+<div align="center">
+  <table>
+    <tr>
+      <td align="center" width="33%">
+        <img src="docs/images/plague_stock.webp" width="255" alt="Plague Inc. stock — World button hidden behind cameras"><br>
+        <sub><b>Stock (`Plague Inc.`)</b> — stretches behind cameras, hiding the <b>World</b> button</sub>
+      </td>
+      <td align="center" width="33%">
+        <img src="docs/images/plague_black_bar_square.webp" width="255" alt="Plague Inc. with Black bar and square corners"><br>
+        <sub><b>Black bar (rounding Off)</b> — all buttons accessible, crisp square corners</sub>
+      </td>
+      <td align="center" width="33%">
+        <img src="docs/images/plague_black_bar_rounded.webp" width="255" alt="Plague Inc. with Black bar and rounded corners"><br>
+        <sub><b>Black bar (rounding On)</b> — all buttons accessible with native-looking corners</sub>
+      </td>
+    </tr>
+  </table>
+</div>
+
+It also composites cleanly from the first frame over hardware `SurfaceView` / Vulkan games like `PPSSPP`:
 
 <div align="center">
   <table>
     <tr>
       <td align="center" width="50%">
-        <img src="docs/images/ppsspp_before.webp" width="280" alt="PPSSPP before NoCoverBar — controls covered by cameras"><br>
-        <sub><b>Before (`PPSSPP`)</b> — bottom buttons & boost gauge cut off by lenses</sub>
+        <img src="docs/images/ppsspp_before.webp" width="275" alt="PPSSPP before NoCoverBar — controls covered by cameras"><br>
+        <sub><b>Stock (`PPSSPP`)</b> — bottom buttons & boost gauge cut off by lenses</sub>
       </td>
       <td align="center" width="50%">
-        <img src="docs/images/ppsspp_black_bar.webp" width="280" alt="PPSSPP with Black bar and rounded corners"><br>
+        <img src="docs/images/ppsspp_black_bar.webp" width="275" alt="PPSSPP with Black bar and rounded corners"><br>
         <sub><b>Black bar + rounded corners</b> — clean corners, full HUD & accurate touch</sub>
       </td>
     </tr>
@@ -80,10 +122,10 @@ In games that render full-bleed graphics (`PPSSPP`, Unity, Vulkan/OpenGL), touch
 </div>
 
 #### Fine-Tuning for *Remove bar* Mode
-Two optional toggles let you tailor *Remove bar* to tricky apps without sacrificing edge-to-edge layout:
+Two optional toggles work specifically alongside **Remove bar** mode so you get full-screen apps without breaking popups or fullscreen controls:
 
 - **Expand popups and menus:** Removes the bottom gap under dropdown menus, dialogs, and context popups (`ZArchiver`).
-- **Keep buttons clear in videos, games, and PDFs:** Automatically preserves camera clearance when an app enters fullscreen mode (`mpv`, `VLC`, PDF view in `WPS Office`) so bottom toolbars don't hide behind the lenses.
+- **Keep buttons clear in fullscreen (video players, PDFs, and some games):** In *Remove bar* mode, the app's normal interface fills the entire cover screen; whenever that app explicitly requests fullscreen mode (by hiding the system bars — e.g., when opening a video player like `VLC` / `mpv`, a PDF viewer, or some games), NoCoverBar automatically keeps the camera clearance for those fullscreen controls so playback and toolbar buttons don't slip underneath the lenses.
 
 <div align="center">
   <table>
@@ -99,12 +141,12 @@ Two optional toggles let you tailor *Remove bar* to tricky apps without sacrific
     </tr>
     <tr>
       <td align="center" width="50%">
-        <img src="docs/images/fullscreen_off.webp" width="270" alt="WPS Office PDF toolbar hidden behind cameras"><br>
-        <sub><b>Fullscreen protection: Off (`WPS Office`)</b> — toolbar hidden under cameras</sub>
+        <img src="docs/images/vlc_fullscreen_off.webp" width="270" alt="VLC playback buttons covered by camera cutout"><br>
+        <sub><b>Fullscreen protection: Off (`VLC`)</b> — playback controls slide behind cameras</sub>
       </td>
       <td align="center" width="50%">
-        <img src="docs/images/fullscreen_on.webp" width="270" alt="WPS Office PDF toolbar clear above camera strip"><br>
-        <sub><b>Fullscreen protection: On (`WPS Office`)</b> — toolbar kept clear of lenses</sub>
+        <img src="docs/images/vlc_fullscreen_on.webp" width="270" alt="VLC playback buttons cleanly above camera cutout"><br>
+        <sub><b>Fullscreen protection: On (`VLC`)</b> — video stays full-bleed while controls stay clear</sub>
       </td>
     </tr>
   </table>
@@ -185,7 +227,8 @@ Built purely with the native Android Framework (zero heavy UI libraries). Config
 
 ## Requirements
 
-- **Android 11+** (Android 12+ recommended for native display corner radius detection; tested on **Samsung Galaxy Z Flip 5**, Android 16 / One UI 8.0)
+- **Supported devices:** Any flip phone with a built-in cover screen (**Samsung Galaxy Z Flip** series, **Motorola Razr**, **Xiaomi MIX Flip**, and similar devices). Primary testing was performed on **Samsung Galaxy Z Flip 5** (Android 16 / One UI 8.0); other flip phones have not been tested directly yet, but because the module uses only standard Android APIs with no OEM-specific hacks or complex dependencies, it is designed to work on other flip phones as well.
+- **Android 11+** (Android 12+ recommended for automatic display corner radius detection)
 - **LSPosed** (or any compatible Xposed manager such as Vector)
 
 ---
@@ -227,7 +270,7 @@ Switch that app from *Remove bar* to **Black bar** mode (or use **Per orientatio
 ./gradlew assembleDebug
 ```
 
-For developers, Xposed module authors, and AI coding agents, see [`docs/SPEC.md`](docs/SPEC.md) for the module specification and [`docs/COVER_SCREEN_INTERNALS.md`](docs/COVER_SCREEN_INTERNALS.md) for the empirical technical reference on Android 11–16 & One UI cover screen internals.
+For developers and advanced users, see [`docs/SPEC.md`](docs/SPEC.md) for the full internal specification.
 </details>
 
 ---
@@ -235,6 +278,3 @@ For developers, Xposed module authors, and AI coding agents, see [`docs/SPEC.md`
 ## License
 
 Released under the [MIT License](LICENSE).
-
----
-<sub>Built with AI coding assistance (Gemini Neon) and iteratively tested on a real Samsung Galaxy Z Flip 5.</sub>
