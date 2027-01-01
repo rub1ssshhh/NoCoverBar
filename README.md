@@ -39,8 +39,8 @@
 Flip cover screens are small enough already — default bottom bars, camera cutouts covering buttons in games, locked orientation, and oversized UI waste half the display. **NoCoverBar** is a universal module for flip phones (Galaxy Z Flip, Motorola Razr, Xiaomi MIX Flip, and others) that fixes all of that per app without touching Android system components:
 
 - **No Immersive Mode compromises:** In *Remove bar* mode, Back and Home gestures still trigger on the first swipe, and the soft keyboard stays properly aligned without covering input fields.
-- **AMOLED-safe Black Bar with optional rounded corners:** Keeps games and button-heavy apps completely clear of the camera lenses with a pure `#000000` strip and optional symmetrical inner corner rounding — works cleanly from the first frame even over `SurfaceView` / Vulkan games like `PPSSPP` and `Plague Inc.`.
-- **Smart Remove Bar fine-tuning:** Expand dropdown menus and popups into the freed area, and automatically keep playback/UI controls clear of the lenses whenever an app requests fullscreen mode (such as video players like `VLC` / `mpv`, PDF viewers, and some games).
+- **AMOLED-safe Black Bar with optional rounded corners:** Keeps games and button-heavy apps completely clear of the camera lenses with a pure `#000000` strip and optional symmetrical inner corner rounding — works cleanly from the first frame even over `SurfaceView` / Vulkan games.
+- **Smart Remove Bar fine-tuning:** Expand dropdown menus and popups into the freed area, and automatically keep playback/UI controls clear of the lenses whenever an app requests fullscreen mode (video players, document & PDF viewers, and some games).
 - **360° Auto-Rotate & Per-Orientation Modes:** Rotate any chosen app to all 4 orientations even with the hinge fully closed, and switch bar modes automatically per angle (`0° / 90° / 180° / 270°`). Unfolding to the main screen instantly restores normal behavior.
 - **Per-App Smallest Width (`dp`):** Fit dramatically more content (even unlocking two-pane layouts) on the tiny outer display — or scale controls up for easier tapping. Automatically resets when you unfold.
 - **Zero battery drain & zero bootloop risk:** Runs strictly inside the apps you choose. No background services, no `System Framework` or `SystemUI` patches, and no reboots needed.
@@ -55,13 +55,13 @@ Choose how each app handles the camera cutout area — globally or **independent
 | Mode | What it does | Best for |
 | :--- | :--- | :--- |
 | **Remove bar** | Extends app content into the camera cutout area and removes the bottom bar while keeping gestures and keyboard intact. | Browsers, messengers, file managers, feeds, maps, music players. |
-| **Black bar** | Constrains UI strictly to the cutout-safe area, paints the camera strip pure black (`#000000`), and optionally adds symmetrical rounded inner corners. | Games (`Plague Inc.`, `PPSSPP`) and apps where buttons slide underneath the cameras. |
+| **Black bar** | Constrains UI strictly to the cutout-safe area, paints the camera strip pure black (`#000000`), and optionally adds symmetrical rounded inner corners. | Games and apps where buttons slide underneath the cameras. |
 | **System default** | Leaves the bar and cutout completely untouched. | Apps where you only want **Auto-rotate (360°)** or custom **`dp` scaling**. |
 | **Per orientation** | Switches automatically between *Remove bar*, *Black bar*, and *System default* as you rotate the phone (`0° / 90° / 180° / 270°`). | Apps where you want full screen in `0°` / `180°` and a clean black bar in `90°` / `270°`. |
 
 > **Universal design & smart corner default:** NoCoverBar dynamically reads the physical cutout geometry via standard Android APIs and works across flip phones in general. Only the *auto-enabled* default for **Round inner corners** in *Black bar* mode is preset to On for **Galaxy Z Flip 5 (`SM-F731*`)**, **Z Flip 6 (`SM-F741*`)**, and **Z Flip 7 FE (`SM-F761*`)**; on all other flip phones it defaults to Off and can be toggled manually at any time.
 
-Another comparison on a dark-themed file manager (`ZArchiver`):
+Another comparison on a dark-themed file manager (e.g., `ZArchiver`):
 
 <div align="center">
   <table>
@@ -104,7 +104,7 @@ In many games, stock behavior stretches the screen behind the physical camera is
   </table>
 </div>
 
-It also composites cleanly from the first frame over hardware `SurfaceView` / Vulkan games like `PPSSPP`:
+It also composites cleanly from the first frame over hardware `SurfaceView` / Vulkan games (e.g., `PPSSPP`):
 
 <div align="center">
   <table>
@@ -124,8 +124,8 @@ It also composites cleanly from the first frame over hardware `SurfaceView` / Vu
 #### Fine-Tuning for *Remove bar* Mode
 Two optional toggles work specifically alongside **Remove bar** mode so you get full-screen apps without breaking popups or fullscreen controls:
 
-- **Expand popups and menus:** Removes the bottom gap under dropdown menus, dialogs, and context popups (`ZArchiver`).
-- **Keep buttons clear in fullscreen (video players, PDFs, and some games):** In *Remove bar* mode, the app's normal interface fills the entire cover screen; whenever that app explicitly requests fullscreen mode (by hiding the system bars — e.g., when opening a video player like `VLC` / `mpv`, a PDF viewer, or some games), NoCoverBar automatically keeps the camera clearance for those fullscreen controls so playback and toolbar buttons don't slip underneath the lenses.
+- **Expand popups and menus:** Removes the bottom gap under dropdown menus, dialogs, and context popups.
+- **Keep buttons clear in fullscreen (video players, document & PDF viewers, and some games):** In *Remove bar* mode, the app's normal interface fills the entire cover screen; whenever that app explicitly requests fullscreen mode (by hiding the system bars — e.g., in video players, document & PDF viewers, or some games), NoCoverBar automatically keeps the camera clearance for those fullscreen controls so playback and toolbar buttons don't slip underneath the lenses.
 
 <div align="center">
   <table>
@@ -177,8 +177,8 @@ Enable **Auto-rotate (360°)** to rotate any chosen app to `0°`, `90°`, `180°
 ### Per-App Smallest Width (`dp`)
 Adjust the **Smallest width (`200–960 dp`)** individually for any app on the cover screen — just like Android's Developer Options, except strictly isolated to the outer display:
 - **Lower value** = larger text and easier-to-tap controls.
-- **Higher value** = smaller UI, fitting far more information (and even unlocking tablet-style two-pane layouts in apps like `AIDA64`).
-- Works cleanly for both native apps (like Chrome) and scaled/sandboxed apps, and automatically resets to stock scaling the moment you unfold.
+- **Higher value** = smaller UI, fitting far more information (and even unlocking tablet-style two-pane layouts).
+- Works cleanly for both native and scaled/sandboxed apps, and automatically resets to stock scaling the moment you unfold.
 
 <div align="center">
   <table>
@@ -270,7 +270,7 @@ Switch that app from *Remove bar* to **Black bar** mode (or use **Per orientatio
 ./gradlew assembleDebug
 ```
 
-For developers and advanced users, see [`docs/SPEC.md`](docs/SPEC.md) for the full internal specification.
+For developers, Xposed module authors, and AI coding agents, see [`docs/SPEC.md`](docs/SPEC.md) for the module specification and [`docs/COVER_SCREEN_INTERNALS.md`](docs/COVER_SCREEN_INTERNALS.md) for the empirical technical reference on Android 11–16 & One UI cover screen internals.
 </details>
 
 ---
@@ -278,3 +278,6 @@ For developers and advanced users, see [`docs/SPEC.md`](docs/SPEC.md) for the fu
 ## License
 
 Released under the [MIT License](LICENSE).
+
+---
+<sub>Built with AI coding assistance (Gemini Neon) and iteratively tested on a real Samsung Galaxy Z Flip 5.</sub>
